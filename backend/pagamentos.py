@@ -4,10 +4,10 @@ Valores de trabalho, editáveis por env:
   PREMIUM_MENSAL_CENTAVOS=990   (R$ 9,90/mês)
   PREMIUM_ANUAL_CENTAVOS=7990   (R$ 79,90/ano)
 Pagamento só ativa com MERCADO_PAGO_ACCESS_TOKEN +
-MERCADO_PAGO_WEBHOOK_SECRET + MERCADO_PAGO_COLLECTOR_ID (o id do
-recebedor é conferido no webhook — sem ele, pagamento de outra conta
-MP com a mesma referência não pode creditar) + CARTAS_POCKET_BASE_URL
-(HTTPS). O valor é congelado num pedido no checkout; o webhook
+MERCADO_PAGO_WEBHOOK_SECRET + CARTAS_POCKET_BASE_URL (HTTPS). O id
+do recebedor é conferido no webhook: vem de
+MERCADO_PAGO_COLLECTOR_ID se definida, senão é descoberto na API do
+MP com o access token — sem id, nada credita. O valor é congelado num pedido no checkout; o webhook
 confere contra o pedido, não contra o preço atual do plano.
 Sem isso, "Assinar" responde pagamento em breve — nada é simulado
 e premium nunca é liberado pelo botão.
@@ -58,13 +58,39 @@ def planos_publicos() -> list[dict]:
     } for plano, info in PLANOS.items()]
 
 
+_coletor_cache: dict = {}
+
+
+def _coletor(token: str) -> str:
+    """Id do recebedor: env se definida, senão descobre na API do MP
+    com o próprio access token (GET /users/me) e cacheia. Sem id,
+    pagamento não libera — a conferência de coletor nunca é pulada."""
+    env = os.environ.get("MERCADO_PAGO_COLLECTOR_ID", "").strip()
+    if env:
+        return env
+    if _coletor_cache.get("token") == token:
+        return _coletor_cache.get("id", "")
+    try:
+        r = httpx.get(f"{MP_API}/users/me",
+                      headers={"Authorization": f"Bearer {token}"},
+                      timeout=10)
+        r.raise_for_status()
+        coletor = str(r.json().get("id") or "")
+    except Exception:
+        return ""
+    if coletor:
+        _coletor_cache.update(token=token, id=coletor)
+    return coletor
+
+
 def _cfg() -> dict | None:
     token = os.environ.get("MERCADO_PAGO_ACCESS_TOKEN", "").strip()
     segredo = os.environ.get("MERCADO_PAGO_WEBHOOK_SECRET", "").strip()
-    coletor = os.environ.get("MERCADO_PAGO_COLLECTOR_ID", "").strip()
     base = os.environ.get("CARTAS_POCKET_BASE_URL", "").strip().rstrip("/")
-    if not (token and segredo and coletor
-            and base.startswith("https://")):
+    if not (token and segredo and base.startswith("https://")):
+        return None
+    coletor = _coletor(token)
+    if not coletor:
         return None
     return {"token": token, "segredo": segredo, "base": base,
             "coletor": coletor}
@@ -180,7 +206,8 @@ def conferir_pagamento(pagamento: dict, plano: str,
         raise WebhookInvalido
     if pagamento.get("currency_id") not in (None, "BRL"):
         raise WebhookInvalido
-    coletor = os.environ.get("MERCADO_PAGO_COLLECTOR_ID", "").strip()
+    token = os.environ.get("MERCADO_PAGO_ACCESS_TOKEN", "").strip()
+    coletor = _coletor(token) if token else ""
     if not coletor or str(pagamento.get("collector_id") or "") != coletor:
         raise WebhookInvalido
     return valor_centavos
