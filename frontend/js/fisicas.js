@@ -109,9 +109,9 @@ async function iniciar() {
     }
     conteudo.innerHTML = '<div class="grade-expansoes">' + expansoes.map((e) => {
       const r = progressoExpansaoFisica(colecao, e.id, e.total_cartas);
-      const arte = [e.simbolo, e.logo].find((u) => u && /^https?:\/\//.test(u));
-      const simbolo = arte
-        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(arte)}" alt="">`
+      const artes = [e.simbolo, e.logo].filter((u) => u && /^https?:\/\//.test(u));
+      const simbolo = artes.length
+        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(artes[0])}"${artes[1] ? ` data-fallback="${escapar(artes[1])}"` : ""} alt="">`
         : (e.simbolo ? `<span class="chip">${escapar(e.simbolo)}</span>` : "");
       const progresso = r.unicas || r.wishlist
         ? `<div class="progresso-destaque">${escapar(r.unicas)}/${escapar(e.total_cartas)} <span>(${escapar(r.pct)}%)</span></div>

@@ -87,3 +87,20 @@ def test_frontend_fallback_idioma_e_placeholder_completo():
     # Sitemap também não anuncia expansão sem arte.
     main_py = (RAIZ / "backend" / "main.py").read_text(encoding="utf-8")
     assert 'exp.get("arte") not in ("vazia", "sem_arte")' in main_py
+
+
+def test_simbolo_e_logo_ganham_png_e_sem_arte_completo():
+    from backend.tcgdex import arte_expansao
+    # Sem extensão o symbol da TCGdex é 404; com .png responde.
+    assert arte_expansao("https://assets.tcgdex.net/univ/base/base2/symbol") \
+        == "https://assets.tcgdex.net/univ/base/base2/symbol.png"
+    assert arte_expansao("https://assets.tcgdex.net/en/base/base1/logo.png") \
+        == "https://assets.tcgdex.net/en/base/base1/logo.png"
+    assert arte_expansao(None) is None
+    # Auditoria completa 2026-12-15: 50 físicas 100% sem arte, 4 vazias.
+    assert len(fisicas._EXPANSOES_SEM_ARTE_FONTE) == 50
+    assert len(fisicas._EXPANSOES_VAZIAS_FONTE) == 4
+    assert {"tk-xy-su", "cel25cc", "2024sv", "bog"} \
+        <= fisicas._EXPANSOES_SEM_ARTE_FONTE
+    # Lista física: símbolo que falha cai pro logo.
+    assert "data-fallback" in _js("fisicas.js")
