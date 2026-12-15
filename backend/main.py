@@ -2122,6 +2122,54 @@ for _rota, _arquivo in PAGINAS.items():
     app.get(_rota)(_pagina(_arquivo))
 
 
+# Sitemap/robots: só páginas públicas (sem login, perfil, coleção ou API).
+_PAGINAS_PUBLICAS = ["/", "/fisicas.html", "/trocas.html", "/planos.html",
+                     "/ferramentas.html", "/privacidade.html", "/termos.html"]
+
+
+def _base_publica(request: Request) -> str:
+    base = os.environ.get("CARTAS_POCKET_BASE_URL", "").strip().rstrip("/")
+    if base.startswith("https://"):
+        return base
+    return str(request.base_url).rstrip("/")
+
+
+@app.get("/sitemap.xml")
+def sitemap(request: Request):
+    from urllib.parse import quote
+    from xml.sax.saxutils import escape as _xml_escape
+    base = _base_publica(request)
+    caminhos = list(_PAGINAS_PUBLICAS)
+    try:
+        for exp in cliente.expansoes()[0]:
+            if exp.get("id"):
+                caminhos.append("/expansao.html?id=" + quote(str(exp["id"])))
+    except Exception:
+        pass
+    try:
+        for exp in cliente_fisicas.expansoes()[0]:
+            if exp.get("id") and exp.get("arte") != "vazia":
+                caminhos.append("/fisica-expansao.html?id=" + quote(str(exp["id"])))
+    except Exception:
+        pass
+    urls = "".join(
+        f"<url><loc>{_xml_escape(base + c)}</loc></url>" for c in caminhos)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+           + urls + "</urlset>")
+    return PlainTextResponse(xml, media_type="application/xml")
+
+
+@app.get("/robots.txt")
+def robots(request: Request):
+    linhas = ["User-agent: *", "Allow: /", "Disallow: /api/",
+              "Disallow: /entrar.html", "Disallow: /perfil.html",
+              "Disallow: /colecao.html", "Disallow: /adicionar.html",
+              "Disallow: /fichario.html", "Disallow: /offline.html",
+              f"Sitemap: {_base_publica(request)}/sitemap.xml", ""]
+    return PlainTextResponse("\n".join(linhas), media_type="text/plain")
+
+
 @app.get("/.well-known/security.txt")
 def security_txt():
     return FileResponse(FRONTEND / "security.txt", media_type="text/plain")
