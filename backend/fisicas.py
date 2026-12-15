@@ -29,7 +29,8 @@ import unicodedata
 import httpx
 
 from backend import contas
-from backend.tcgdex import ClienteTCGdex, TCGdexIndisponivel, URL_GRAPHQL
+from backend.tcgdex import (ClienteTCGdex, TCGdexIndisponivel,
+                            URL_GRAPHQL, arte_expansao as _arte_expansao)
 
 BASE_PT = "https://api.tcgdex.net/v2/pt"
 BASE_EN = "https://api.tcgdex.net/v2/en"
@@ -46,15 +47,33 @@ _POCKET_RE = re.compile(r"^([A-Z]\d[a-z]?|P-A)$")
 
 # Verificado em produção em 2026-12-15 (relatório de imagens): a fonte
 # declara cartas mas retorna zero (vazias) ou retorna cartas sem
-# nenhuma arte publicada (sem_arte). Lista esconde as vazias e rotula
-# as sem arte; a página da expansão continua acessível e o aviso lá é
+# nenhuma arte publicada (sem_arte). A lista principal esconde as
+# vazias e as sem arte (com nota de quantas ficaram fora; a busca
+# continua achando as cartas); a página da expansão continua
+# acessível direto e o aviso lá é
 # calculado das cartas reais. Rever na revisão semanal: quando a
 # TCGdex publicar, tirar daqui.
 _EXPANSOES_VAZIAS_FONTE = {"wp", "jumbo", "sp", "rc"}
 _EXPANSOES_SEM_ARTE_FONTE = {
     "swsh4.5sv", "mep", "sm7.5", "swsh12.5gg", "mfb",
     "swsh9tg", "swsh10tg", "swsh11tg", "swsh12tg", "30th-c",
+    # Trainer kits: conferidos um a um em 2026-12-15 (pt+en
+    # mesclados) — os 20 retornam cartas e nenhuma imagem, ex.
+    # tk-xy-su 30/30 sem arte. Sem fallback de idioma que resolva:
+    # a arte simplesmente não foi publicada na TCGdex.
+    "tk-ex-latio", "tk-ex-latia", "tk-ex-p", "tk-ex-m",
+    "tk-dp-m", "tk-dp-l", "tk-hs-r", "tk-hs-g",
+    "tk-bw-e", "tk-bw-z", "tk-xy-sy", "tk-xy-n",
+    "tk-xy-w", "tk-xy-b", "tk-xy-latia", "tk-xy-latio",
+    "tk-xy-p", "tk-xy-su", "tk-sm-l", "tk-sm-r",
+    # Auditoria completa 2026-12-15 (todas as 206 físicas): estas
+    # também retornam 100% das cartas sem imagem na fonte.
+    "cel25cc", "sve", "mee", "miscp", "bog", "ex5.5", "exu",
+    "2011bw", "2012bw", "xya", "2014xy", "2015xy", "2016xy",
+    "2017sm", "2018sm", "2019sm", "2021swsh", "2022swsh",
+    "2023sv", "2024sv",
 }
+
 
 
 class FisicaNaoEncontrada(Exception):
@@ -170,8 +189,8 @@ class ClienteFisicas(ClienteTCGdex):
                     "id": set_id,
                     "nome": (s.get("name") or "").strip() or atual.get("nome"),
                     "idioma_nome": idioma if s.get("name") else atual.get("idioma_nome"),
-                    "logo": s.get("logo") or atual.get("logo"),
-                    "simbolo": s.get("symbol") or atual.get("simbolo"),
+                    "logo": _arte_expansao(s.get("logo")) or atual.get("logo"),
+                    "simbolo": _arte_expansao(s.get("symbol")) or atual.get("simbolo"),
                     "total_cartas": max(contagem.get("total") or 0,
                                         atual.get("total_cartas") or 0),
                     "oficiais": max(contagem.get("official") or 0,
@@ -236,8 +255,8 @@ class ClienteFisicas(ClienteTCGdex):
             "nome": (pt.get("name") or en.get("name") or "").strip() or None,
             "idioma_nome": "pt" if pt.get("name") else "en",
             "lancamento": pt.get("releaseDate") or en.get("releaseDate"),
-            "logo": pt.get("logo") or en.get("logo"),
-            "simbolo": pt.get("symbol") or en.get("symbol"),
+            "logo": _arte_expansao(pt.get("logo") or en.get("logo")),
+            "simbolo": _arte_expansao(pt.get("symbol") or en.get("symbol")),
             "total_cartas": max(contagem_pt.get("total") or 0,
                                 contagem_en.get("total") or 0, len(cartas)),
             "oficiais": max(contagem_pt.get("official") or 0,

@@ -36,6 +36,14 @@ DIR_CACHE_PADRAO = Path(
 _ID_SEGURO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,19}$")
 
 
+def arte_expansao(url):
+    """TCGdex entrega symbol/logo sem extensão; sem .png o symbol
+    retorna 404 (auditoria 2026-12-15: símbolos Pocket 5/5 e físicos
+    163/163 quebrados sem extensão; com .png, 5/5 e 142/163 ok)."""
+    if not url or not isinstance(url, str):
+        return url
+    return url if url.rsplit("/", 1)[-1].count(".") else url + ".png"
+
 class TCGdexIndisponivel(Exception):
     """TCGdex fora do ar e sem cache para servir."""
 
@@ -133,7 +141,7 @@ class ClienteTCGdex:
             expansoes.append({
                 "id": s.get("id"),
                 "nome": s.get("name"),
-                "simbolo": s.get("symbol"),
+                "simbolo": arte_expansao(s.get("symbol")),
                 "total_cartas": max(contagem.get("total") or 0, totais_en.get(s.get("id"), 0)),
                 "oficiais": contagem.get("official") or 0,
             })
@@ -224,7 +232,7 @@ class ClienteTCGdex:
             "id": bruto.get("id", set_id),
             "nome": bruto.get("name"),
             "lancamento": bruto.get("releaseDate"),
-            "simbolo": bruto.get("symbol"),
+            "simbolo": arte_expansao(bruto.get("symbol")),
             "total_cartas": contagem.get("total") or len(cartas),
             "pacotes": [b.get("name") for b in bruto.get("boosters") or []],
             "cartas": cartas,

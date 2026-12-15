@@ -94,19 +94,24 @@ async function iniciar() {
     const dados = await buscarJSON("/api/fisicas/expansoes");
     avisoCacheVencido(document.getElementById("aviso-cache"), dados.cache_vencido);
     const colecao = lerColecaoFisica();
-    // Expansão que a fonte declara mas retorna zero cartas não entra
-    // na lista (página direta continua existindo com aviso honesto).
-    const expansoes = [...(dados.expansoes || [])]
-      .filter((e) => e.arte !== "vazia").reverse(); // mais nova primeiro
+    // Expansão vazia na fonte ou 100% sem arte publicada (ex.:
+    // trainer kits) não entra na lista principal — grade só de
+    // placeholder não ajuda ninguém. Página direta continua
+    // existindo com aviso honesto e a busca acha as cartas.
+    const todas = dados.expansoes || [];
+    const semArte = todas.filter((e) => e.arte === "sem_arte").length;
+    const expansoes = [...todas]
+      .filter((e) => e.arte !== "vazia" && e.arte !== "sem_arte")
+      .reverse(); // mais nova primeiro
     if (!expansoes.length) {
       conteudo.innerHTML = '<p class="sub">Nenhuma expansão física publicada pela fonte ainda. Volta daqui a pouco.</p>';
       return;
     }
     conteudo.innerHTML = '<div class="grade-expansoes">' + expansoes.map((e) => {
       const r = progressoExpansaoFisica(colecao, e.id, e.total_cartas);
-      const arte = [e.simbolo, e.logo].find((u) => u && /^https?:\/\//.test(u));
-      const simbolo = arte
-        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(arte)}" alt="">`
+      const artes = [e.simbolo, e.logo].filter((u) => u && /^https?:\/\//.test(u));
+      const simbolo = artes.length
+        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(artes[0])}"${artes[1] ? ` data-fallback="${escapar(artes[1])}"` : ""} alt="">`
         : (e.simbolo ? `<span class="chip">${escapar(e.simbolo)}</span>` : "");
       const progresso = r.unicas || r.wishlist
         ? `<div class="progresso-destaque">${escapar(r.unicas)}/${escapar(e.total_cartas)} <span>(${escapar(r.pct)}%)</span></div>
@@ -117,10 +122,11 @@ async function iniciar() {
         ${simbolo}
         <h2>${escapar(e.nome)}</h2>
         <div class="meta">${escapar(e.id)} · ${escapar(e.total_cartas)} cartas</div>
-        ${e.arte === "sem_arte" ? '<div class="barra-texto">Arte ainda não publicada na fonte.</div>' : ""}
         ${progresso}
       </a>`;
-    }).join("") + "</div>";
+    }).join("") + "</div>" + (semArte
+      ? `<p class="sub">${escapar(semArte)} expansão(ões) sem arte publicada na fonte (trainer kits, promos e galerias) ficaram fora desta lista — a busca acima continua achando as cartas delas.</p>`
+      : "");
   } catch (erro) {
     conteudo.innerHTML = `<div class="erro">${escapar(erro.message)}</div>`;
   }
