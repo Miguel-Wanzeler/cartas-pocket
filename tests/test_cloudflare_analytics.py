@@ -17,7 +17,6 @@ SNIPPET = (
 @pytest.fixture()
 def cliente(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTAS_POCKET_DB", str(tmp_path / "teste.db"))
-    main._hits.clear()
     return TestClient(main.app)
 
 
