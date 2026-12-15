@@ -4,9 +4,22 @@
    aplica (vale em outro dispositivo). Sem Premium -> limpa o cache
    (escolha continua guardada na conta pra renovação) e o padrão
    volta, salvo pré-visualização ativa nesta sessão. */
+const PREVIEW_TEMA_SEGUNDOS = 60; // pré-visualização curta, não uso grátis
+function previewTemaValido() {
+  try {
+    const bruto = sessionStorage.getItem("cp-tema-preview");
+    if (!bruto) return null;
+    const dados = JSON.parse(bruto);
+    if (!dados.tema || Date.now() - dados.desde > PREVIEW_TEMA_SEGUNDOS * 1000) {
+      sessionStorage.removeItem("cp-tema-preview");
+      return null;
+    }
+    return dados.tema;
+  } catch (e) { return null; }
+}
 function sincronizarTema(eu) {
   try {
-    const preview = sessionStorage.getItem("cp-tema-preview");
+    const preview = previewTemaValido();
     if (eu && eu.premium && eu.tema && eu.tema !== "pokebola") {
       localStorage.setItem("cp-tema", eu.tema);
       if (!preview) aplicarTemaVisual(eu.tema);
@@ -40,6 +53,11 @@ function mostrarAvisoPreview(tema, premium) {
     try { sessionStorage.removeItem("cp-tema-preview"); } catch (e) {}
     location.href = location.pathname;
   });
+  // Expira sozinha: preview é vitrine de 60s, não tema grátis eterno.
+  setTimeout(() => {
+    try { sessionStorage.removeItem("cp-tema-preview"); } catch (e) {}
+    location.href = location.pathname;
+  }, PREVIEW_TEMA_SEGUNDOS * 1000);
   caixa.appendChild(sair);
   document.body.appendChild(caixa);
 }
@@ -166,7 +184,12 @@ async function enviarJSON(url, metodo, corpo) {
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   });
   const dados = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new Error(dados.detail || "Erro ao falar com o servidor.");
+  if (!resposta.ok) {
+    const erro = new Error(dados.detail || "Erro ao falar com o servidor.");
+    erro.status = resposta.status;
+    erro.reautenticacao = resposta.headers.get("X-Reautenticacao");
+    throw erro;
+  }
   return dados;
 }
 
@@ -629,13 +652,13 @@ function cartaoFisicoHTML(carta, colecao, opcoes) {
     ${expansao}
     <div class="quantidade" role="group" aria-label="Quantidade que tenho de ${escapar(carta.nome || carta.id)}">
       <button type="button" class="qtd-btn" data-fisica="menos" aria-label="Diminuir quantidade">−</button>
-      <span class="qtd-valor" data-fisica-qtd>${item.qtd}</span>
+      <span class="qtd-valor" data-fisica-qtd>${escapar(item.qtd)}</span>
       <button type="button" class="qtd-btn" data-fisica="mais" aria-label="Aumentar quantidade">+</button>
     </div>
     <div class="linha-troca">
       <span>Pra troca</span>
       <button type="button" class="qtd-btn qtd-btn-pequeno" data-fisica="troca-menos" aria-label="Diminuir quantidade pra troca">−</button>
-      <span class="qtd-valor" data-fisica-troca>${item.qtd_troca}</span>
+      <span class="qtd-valor" data-fisica-troca>${escapar(item.qtd_troca)}</span>
       <button type="button" class="qtd-btn qtd-btn-pequeno" data-fisica="troca-mais" aria-label="Aumentar quantidade pra troca">+</button>
     </div>
     <div class="linha-selects">

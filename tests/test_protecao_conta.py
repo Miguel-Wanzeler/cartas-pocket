@@ -25,16 +25,17 @@ def cliente(tmp_path, monkeypatch):
                   "CARTAS_POCKET_BASE_URL", "MERCADO_PAGO_ACCESS_TOKEN",
                   "MERCADO_PAGO_WEBHOOK_SECRET"):
         monkeypatch.delenv(chave, raising=False)
-    main._hits.clear()
-    main._falhas_login.clear()
-    main._bloqueio_login.clear()
     protecao.preparar()
     return TestClient(main.app)
 
 
 def cadastrar(cliente, email="miguel@exemplo.com", senha="senha-forte-123"):
-    return cliente.post("/api/cadastrar", headers=H,
-                        json={"email": email, "senha": senha})
+    r = cliente.post("/api/cadastrar", headers=H,
+                     json={"email": email, "senha": senha})
+    if r.status_code == 200:
+        cliente.post("/api/entrar", headers=H,
+                     json={"email": email, "senha": senha})
+    return r
 
 
 def codigo_atual(segredo_base32):
@@ -206,9 +207,9 @@ def test_esqueci_senha_generico_sem_provedor(cliente):
         r = cliente.post("/api/esqueci-senha", headers=H,
                          json={"email": email})
         assert r.status_code == 200
-        assert "Se houver uma conta" in r.json()["detail"]
+        assert "nenhum link foi enviado" in r.json()["detail"]
     assert cliente.get("/api/conta/status").json() == {
-        "email_configurado": False}
+        "email_configurado": False, "email_provedor": None}
 
 
 def test_fluxo_redefinir_e_confirmar_via_endpoint(cliente, monkeypatch):
@@ -249,6 +250,8 @@ def test_seguranca_sessoes_e_exportacao(cliente):
 
 def test_oferta_publica_sem_contato(cliente):
     cadastrar(cliente)
+    protecao.marcar_email_verificado(
+        contas.autenticar("miguel@exemplo.com", "senha-forte-123"))
     cliente.put("/api/fisicas/colecao", headers=H, json={
         "carta_id": "sv03-125", "condicao": "NM", "idioma": "pt",
         "qtd": 2, "qtd_troca": 1, "wish": False})

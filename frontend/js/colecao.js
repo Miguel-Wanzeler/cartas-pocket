@@ -8,8 +8,8 @@ async function desenharFisicas() {
   const colecao = lerColecaoFisica();
   const r = resumoFisicas(colecao);
   alvo.innerHTML = `<section class="painel">
-    <div class="numero-grande">${r.unicas} <span style="font-size:1.1rem">cartas físicas únicas</span></div>
-    <p class="sub" style="margin:0">${r.copias} cópias no total · ❤️ ${r.wishlist} na wishlist · ⇄ ${r.paraTroca} pra troca</p>
+    <div class="numero-grande">${escapar(r.unicas)} <span style="font-size:1.1rem">cartas físicas únicas</span></div>
+    <p class="sub" style="margin:0">${escapar(r.copias)} cópias no total · ❤️ ${escapar(r.wishlist)} na wishlist · ⇄ ${escapar(r.paraTroca)} pra troca</p>
     <p class="sub" id="colecao-valor-fisico">${r.unicas ? "Calculando valor de referência…" : "Nenhuma carta física marcada ainda."}</p>
     <div class="acoes-conta">
       <a class="botao-secundario botao-link-grande" href="/fisicas.html">Abrir coleção física</a>
@@ -45,18 +45,18 @@ async function iniciar() {
       unicas += r.unicas; copias += r.copias; wishlist += r.wishlist; totalGeral += e.total_cartas;
       return `<tr>
         <td><a href="/expansao.html?id=${encodeURIComponent(e.id)}" style="color:#d95f26">${escapar(e.nome)}</a></td>
-        <td><strong>${r.unicas}/${e.total_cartas}</strong></td>
-        <td>${r.pct}%</td>
-        <td>${r.copias}</td>
+        <td><strong>${escapar(r.unicas)}/${escapar(e.total_cartas)}</strong></td>
+        <td>${escapar(r.pct)}%</td>
+        <td>${escapar(r.copias)}</td>
         <td>${r.wishlist || "—"}</td>
       </tr>`;
     }).join("");
     const pctGeral = percentual(unicas, totalGeral);
     conteudo.innerHTML = `
       <section class="painel">
-        <div class="numero-grande">${unicas}/${totalGeral} <span style="font-size:1.1rem">(${pctGeral}%)</span></div>
-        <p class="sub" style="margin:0">cartas únicas na coleção · ${copias} cópias no total · ❤️ ${wishlist} na wishlist</p>
-        <div class="barra"><div style="width:${pctGeral}%"></div></div>
+        <div class="numero-grande">${escapar(unicas)}/${escapar(totalGeral)} <span style="font-size:1.1rem">(${escapar(pctGeral)}%)</span></div>
+        <p class="sub" style="margin:0">cartas únicas na coleção · ${escapar(copias)} cópias no total · ❤️ ${escapar(wishlist)} na wishlist</p>
+        <div class="barra"><div style="width:${escapar(pctGeral)}%"></div></div>
       </section>
       <section class="painel">
         <h2>Progresso por expansão</h2>

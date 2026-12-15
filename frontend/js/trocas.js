@@ -56,9 +56,9 @@ function cartaoOfertaHTML(ofertaBruta) {
     ${imagemCartaHTML({ imagem_pequena: oferta.imagem_pequena, nome: oferta.nome, id: oferta.carta_id })}
     <div class="nome">${escapar(oferta.nome || oferta.carta_id)}</div>
     <div class="detalhe">#${escapar(oferta.numero || "—")} · ${escapar(oferta.expansao || "")}</div>
-    <div class="detalhe">${oferta.qtd} cópia(s) · ${escapar(rotuloCondicao(oferta.condicao))} · ${escapar(rotuloIdioma(oferta.idioma))}</div>
+    <div class="detalhe">${escapar(oferta.qtd)} cópia(s) · ${escapar(rotuloCondicao(oferta.condicao))} · ${escapar(rotuloIdioma(oferta.idioma))}</div>
     ${oferta.procura ? `<div class="procura">Procura: ${escapar(oferta.procura)}</div>` : ""}
-    <div class="linha-chips">${preco}${oferta.minha ? '<span class="chip">minha oferta</span>' : ""}</div>
+    <div class="linha-chips">${preco}${oferta.dono_premium ? '<span class="chip pessego">💀 Premium</span>' : ""}${oferta.minha ? '<span class="chip">minha oferta</span>' : ""}</div>
     ${oferta.criado_em ? `<div class="detalhe">Publicada em ${escapar(formatarDataHora(oferta.criado_em))}</div>` : ""}
     ${oferta.minha
       ? '<button type="button" class="botao-wish" data-acao="excluir">Excluir oferta</button>'
@@ -145,7 +145,7 @@ async function desenharPublicar() {
       ${imagemCartaHTML(carta)}
       <div class="nome">${escapar(carta.nome || carta.id)}</div>
       <div class="detalhe">#${escapar(carta.numero || "—")}${carta.expansao ? " · " + escapar(carta.expansao) : ""}</div>
-      <div class="detalhe">${item.qtd_troca} pra troca · ${escapar(rotuloCondicao(item.condicao))} · ${escapar(rotuloIdioma(item.idioma))}</div>
+      <div class="detalhe">${escapar(item.qtd_troca)} pra troca · ${escapar(rotuloCondicao(item.condicao))} · ${escapar(rotuloIdioma(item.idioma))}</div>
       <label class="rotulo-campo">O que tu procura em troca? (opcional)
         <input type="text" maxlength="200" placeholder="Ex.: qualquer ex da mesma expansão" data-procura>
       </label>
@@ -216,19 +216,19 @@ async function carregarMinhas() {
     const enviadas = dados.propostas_enviadas || dados.enviadas || [];
     alvo.innerHTML = `
       <section class="painel">
-        <h3>Minhas ofertas publicadas (${ofertas.length})</h3>
+        <h3>Minhas ofertas publicadas (${escapar(ofertas.length)})</h3>
         ${ofertas.length
           ? '<div class="grade-cartas grade-ofertas">' + ofertas.map(cartaoOfertaHTML).join("") + "</div>"
           : '<p class="sub">Nenhuma oferta tua no ar. Publica uma repetida aqui em cima.</p>'}
       </section>
       <section class="painel">
-        <h3>Propostas recebidas (${recebidas.length})</h3>
+        <h3>Propostas recebidas (${escapar(recebidas.length)})</h3>
         ${recebidas.length
           ? recebidas.map((p) => linhaPropostaHTML(p, true)).join("")
           : '<p class="sub">Ninguém propôs troca nas tuas ofertas ainda.</p>'}
       </section>
       <section class="painel">
-        <h3>Propostas que eu enviei (${enviadas.length})</h3>
+        <h3>Propostas que eu enviei (${escapar(enviadas.length)})</h3>
         ${enviadas.length
           ? enviadas.map((p) => linhaPropostaHTML(p, false)).join("")
           : '<p class="sub">Tu ainda não propôs nenhuma troca. Acha uma oferta aqui em cima e toca em “Tenho interesse”.</p>'}

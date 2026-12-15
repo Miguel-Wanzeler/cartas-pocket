@@ -36,7 +36,7 @@ async function adicionarRapido(termo) {
 function desenharEntrada(resultados) {
   $("entrada-resultado").innerHTML = "<ul class='lista-simples'>" +
     resultados.map((r) => r.ok
-      ? `<li>✅ ${escapar(r.carta.nome || r.carta.id)} (${escapar(r.carta.id)}) — agora ×${r.qtd}</li>`
+      ? `<li>✅ ${escapar(r.carta.nome || r.carta.id)} (${escapar(r.carta.id)}) — agora ×${escapar(r.qtd)}</li>`
       : `<li>❌ ${escapar(r.termo)} — ${escapar(r.detalhe)}</li>`).join("") +
     "</ul>";
 }
@@ -79,14 +79,14 @@ async function carregarMatch() {
     const dados = await buscarJSON("/api/trocas/match");
     const lista = (dados.matches || []).map((m) => `
       <li>${imagemCartaHTML(m.carta)} <strong>${escapar(m.carta.nome || m.carta_id)}</strong>
-      ×${m.qtd} · ${escapar(m.condicao)} · ${escapar(m.cidade || "cidade não declarada")}${m.uf ? "/" + escapar(m.uf) : ""}
-      ${m.perto ? "📍 perto de você" : ""} · oferta #${m.oferta_id}
+      ×${escapar(m.qtd)} · ${escapar(m.condicao)} · ${m.cidade ? escapar(m.cidade) + (m.uf ? "/" + escapar(m.uf) : "") : (m.uf ? escapar(m.uf) : "local não declarado")}
+      ${m.dono_premium ? "💀 Premium · " : ""}${m.perto ? "📍 perto de você" : ""} · oferta #${escapar(m.oferta_id)}
       ${m.carta.preco_ref_brl != null ? "· ref. " + escapar(formatarBRL(m.carta.preco_ref_brl)) : ""}
       <a href="/trocas.html">propor troca</a></li>`).join("");
     alvo.innerHTML = `
-      ${dados.matches.length ? `<p class="sub">🔔 ${dados.matches.length} match(es) com tua wishlist:</p><ul class="lista-simples">${lista}</ul>`
+      ${dados.matches.length ? `<p class="sub">🔔 ${escapar(dados.matches.length)} match(es) com tua wishlist:</p><ul class="lista-simples">${lista}</ul>`
         : '<p class="sub">Nenhum match agora. Marca cartas na wishlist e publica tuas repetidas pra aumentar a chance.</p>'}
-      ${dados.fora_da_cidade ? `<p class="sub">${dados.fora_da_cidade} match(es) fora da tua cidade — <a href="/planos.html">Premium vê o Brasil todo</a>.</p>` : ""}
+      ${dados.fora_da_cidade ? `<p class="sub">${escapar(dados.fora_da_cidade)} match(es) fora da tua cidade — <a href="/planos.html">Premium vê o Brasil todo</a>.</p>` : ""}
       <p class="detalhe">${escapar(dados.aviso || "")}</p>`;
   } catch (e) {
     alvo.innerHTML = `<p class="sub">${escapar(e.message)} <a href="/entrar.html">Entrar</a></p>`;
@@ -129,7 +129,7 @@ function ligarBuscaLado(lado) {
 
 function desenharLado(lado) {
   $("lado-" + lado).innerHTML = _lados[lado].map((i, indice) =>
-    `<li>${escapar(i.nome)} ×${i.qtd} <button type="button" class="botao-link" data-remover="${lado}:${indice}">remover</button></li>`).join("")
+    `<li>${escapar(i.nome)} ×${escapar(i.qtd)} <button type="button" class="botao-link" data-remover="${lado}:${escapar(indice)}">remover</button></li>`).join("")
     || '<li class="detalhe">Nenhuma carta ainda.</li>';
   $("lado-" + lado).querySelectorAll("[data-remover]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -148,8 +148,8 @@ $("analisar").addEventListener("click", async () => {
     });
     const pct = Math.max(0, Math.min(100, dados.medidor_pct_a));
     $("analise-resultado").innerHTML = `
-      <div class="medidor" role="img" aria-label="Lado A vale ${pct}% do lado maior">
-        <div class="medidor-a" style="width:${pct}%"></div>
+      <div class="medidor" role="img" aria-label="Lado A vale ${escapar(pct)}% do lado maior">
+        <div class="medidor-a" style="width:${escapar(pct)}%"></div>
       </div>
       <p><strong>Lado A:</strong> ${escapar(formatarBRL(dados.lado_a.total_brl))}
          · <strong>Lado B:</strong> ${escapar(formatarBRL(dados.lado_b.total_brl))}</p>
@@ -167,11 +167,11 @@ async function carregarHistorico() {
   try {
     const dados = await buscarJSON("/api/fisicas/historico");
     const variacao = (v, rotulo) => v
-      ? `<li>${rotulo}: ${v.diferenca_brl >= 0 ? "📈" : "📉"} ${escapar(formatarBRL(Math.abs(v.diferenca_brl)))} (${v.pct >= 0 ? "+" : ""}${v.pct}%) desde ${escapar(v.desde)}</li>` : "";
+      ? `<li>${rotulo}: ${v.diferenca_brl >= 0 ? "📈" : "📉"} ${escapar(formatarBRL(Math.abs(v.diferenca_brl)))} (${v.pct >= 0 ? "+" : ""}${escapar(v.pct)}%) desde ${escapar(v.desde)}</li>` : "";
     const serie = (dados.serie || []).slice(-14).map((s) =>
       `<li>${escapar(s.dia)} — ${escapar(formatarBRL(s.total_brl))}</li>`).join("");
     const movimentos = [...(dados.altas || []), ...(dados.baixas || [])].map((m) =>
-      `<li>${m.pct >= 0 ? "📈" : "📉"} ${escapar((m.carta && m.carta.nome) || m.carta_id)}: ${m.pct >= 0 ? "+" : ""}${m.pct}% (${escapar(formatarBRL(m.de_brl))} → ${escapar(formatarBRL(m.para_brl))})</li>`).join("");
+      `<li>${m.pct >= 0 ? "📈" : "📉"} ${escapar((m.carta && m.carta.nome) || m.carta_id)}: ${m.pct >= 0 ? "+" : ""}${escapar(m.pct)}% (${escapar(formatarBRL(m.de_brl))} → ${escapar(formatarBRL(m.para_brl))})</li>`).join("");
     const alertas = (dados.alertas || []).map((a) =>
       `<li>${a.disparou ? "🔔" : "⏳"} ${escapar(a.carta_id)} ${a.direcao === "abaixo" ? "≤" : "≥"} ${escapar(formatarBRL(a.alvo_brl))}${a.preco_atual_brl != null ? " · agora " + escapar(formatarBRL(a.preco_atual_brl)) : ""}</li>`).join("");
     alvo.innerHTML = `
@@ -191,18 +191,21 @@ async function carregarFicharios() {
   try {
     const dados = await buscarJSON("/api/ficharios/meus");
     $("ficharios-meus").innerHTML = (dados.ficharios || []).map((f) =>
-      `<p>📒 <a href="${escapar(f.url)}">${escapar(f.titulo)}</a> (${escapar(f.expansao_id)}) — compartilha esse link</p>`).join("")
+      `<p>📒 ${escapar(f.titulo)} (${escapar(f.expansao_id)}) — o link só aparece na criação (guardamos só o hash); perdeu, apaga e cria outro.</p>`).join("")
       || '<p class="sub">Nenhum fichário ainda.</p>';
   } catch (e) { $("ficharios-meus").innerHTML = `<p class="sub">${escapar(e.message)}</p>`; }
 }
 
 $("fichario-criar").addEventListener("click", async () => {
   try {
-    await enviarJSON("/api/ficharios", "POST", {
+    const r = await enviarJSON("/api/ficharios", "POST", {
       titulo: $("fichario-titulo").value || "Meu fichário",
       expansao_id: $("fichario-expansao").value.trim(),
     });
-    carregarFicharios();
+    const link = location.origin + r.fichario.url;
+    $("ficharios-meus").innerHTML =
+      `<p>📒 Fichário criado! Copia o link agora (ele só aparece aqui):<br>` +
+      `<a href="${escapar(r.fichario.url)}">${escapar(link)}</a></p>`;
   } catch (e) { mostrarErro(e.message); }
 });
 
@@ -213,15 +216,15 @@ async function carregarSacolas() {
     const dados = await buscarJSON("/api/trocas/sacolas");
     alvo.innerHTML = (dados.sacolas || []).map((s) => `
       <div class="proposta">
-        <strong>Sacola #${s.id}</strong> · ${s.recebida ? "recebida" : "enviada"} · status: ${escapar(s.status)}
+        <strong>Sacola #${escapar(s.id)}</strong> · ${s.recebida ? "recebida" : "enviada"} · status: ${escapar(s.status)}
         <div class="detalhe">Quer: ${s.quero.map((i) => escapar((i.carta && i.carta.nome) || i.carta_id) + " ×" + i.qtd).join(", ")}</div>
         <div class="detalhe">Oferece: ${s.ofereco.map((i) => escapar((i.carta && i.carta.nome) || i.carta_id) + " ×" + i.qtd).join(", ")}</div>
         ${s.mensagem ? `<p class="mensagem-proposta">${escapar(s.mensagem)}</p>` : ""}
         ${["pendente", "em_negociacao"].includes(s.status) ? `
-          ${s.recebida ? `<button type="button" class="botao-secundario" data-sacola="${s.id}:em_negociacao">Negociando</button>
-          <button type="button" class="botao-principal" data-sacola="${s.id}:aceita">Aceitar</button>
-          <button type="button" class="botao-secundario" data-sacola="${s.id}:recusada">Recusar</button>` : ""}
-          <button type="button" class="botao-link" data-sacola="${s.id}:encerrada">Encerrar</button>` : ""}
+          ${s.recebida ? `<button type="button" class="botao-secundario" data-sacola="${escapar(s.id)}:em_negociacao">Negociando</button>
+          <button type="button" class="botao-principal" data-sacola="${escapar(s.id)}:aceita">Aceitar</button>
+          <button type="button" class="botao-secundario" data-sacola="${escapar(s.id)}:recusada">Recusar</button>` : ""}
+          <button type="button" class="botao-link" data-sacola="${escapar(s.id)}:encerrada">Encerrar</button>` : ""}
       </div>`).join("") || '<p class="sub">Nenhuma sacola ainda.</p>';
     alvo.querySelectorAll("[data-sacola]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -252,10 +255,10 @@ async function carregarPokedex() {
   try {
     const dados = await buscarJSON("/api/fisicas/pokedex");
     alvo.innerHTML = `
-      <div class="numero-grande">${dados.registradas}<span class="periodo">/${dados.total_referencia} espécies (${dados.pct}%)</span></div>
+      <div class="numero-grande">${escapar(dados.registradas)}<span class="periodo">/${escapar(dados.total_referencia)} espécies (${escapar(dados.pct)}%)</span></div>
       <div class="barra"><div class="barra-preenchida" style="width:${Math.min(100, dados.pct)}%"></div></div>
       <div class="grade-raras">${(dados.especies || []).slice(0, 60).map((e) =>
-        `<div class="bolso tenho">${e.imagem_pequena ? `<img loading="lazy" src="${escapar(e.imagem_pequena)}" alt="${escapar(e.nome || "")}">` : ""}<div class="detalhe">#${e.dex} ${escapar(e.nome || "")}</div></div>`).join("")}</div>
+        `<div class="bolso tenho">${e.imagem_pequena ? `<img loading="lazy" src="${escapar(e.imagem_pequena)}" alt="${escapar(e.nome || "")}">` : ""}<div class="detalhe">#${escapar(e.dex)} ${escapar(e.nome || "")}</div></div>`).join("")}</div>
       <p class="detalhe">${escapar(dados.aviso || "")}</p>`;
   } catch (e) { alvo.innerHTML = `<p class="sub">${escapar(e.message)} <a href="/entrar.html">Entrar</a></p>`; }
 }
@@ -269,8 +272,8 @@ $("deck-analisar").addEventListener("click", async () => {
       .map((l) => l.carta_id);
     $("deck-wishlist").disabled = !_deckFaltantes.length;
     $("deck-resultado").innerHTML = `
-      <p><strong>Faltam ${dados.faltam_total} carta(s)</strong> · custo de referência pra completar: ${escapar(formatarBRL(dados.custo_faltante_brl))}</p>
-      <ul class="lista-simples">${dados.linhas.map((l) => `<li>${l.reconhecida ? (l.faltam ? "❌" : "✅") : "❓"} ${escapar(l.nome)} ×${l.qtd} — tenho ${l.tenho}, faltam ${l.faltam}${l.custo_faltante_brl != null && l.faltam ? " · " + escapar(formatarBRL(l.custo_faltante_brl)) : ""}${l.reconhecida ? "" : " (não reconhecida)"}</li>`).join("")}</ul>
+      <p><strong>Faltam ${escapar(dados.faltam_total)} carta(s)</strong> · custo de referência pra completar: ${escapar(formatarBRL(dados.custo_faltante_brl))}</p>
+      <ul class="lista-simples">${dados.linhas.map((l) => `<li>${l.reconhecida ? (l.faltam ? "❌" : "✅") : "❓"} ${escapar(l.nome)} ×${escapar(l.qtd)} — tenho ${escapar(l.tenho)}, faltam ${escapar(l.faltam)}${l.custo_faltante_brl != null && l.faltam ? " · " + escapar(formatarBRL(l.custo_faltante_brl)) : ""}${l.reconhecida ? "" : " (não reconhecida)"}</li>`).join("")}</ul>
       <p class="detalhe">${escapar(dados.aviso || "")}</p>`;
   } catch (e) { mostrarErro(e.message); }
 });
@@ -279,7 +282,7 @@ $("deck-wishlist").addEventListener("click", async () => {
   try {
     const dados = await enviarJSON("/api/fisicas/deck/wishlist", "POST",
       { carta_ids: _deckFaltantes });
-    mostrarErroFlutuante(`${dados.adicionadas} carta(s) na wishlist.`);
+    mostrarErroFlutuante(`${escapar(dados.adicionadas)} carta(s) na wishlist.`);
   } catch (e) { mostrarErro(e.message); }
 });
 

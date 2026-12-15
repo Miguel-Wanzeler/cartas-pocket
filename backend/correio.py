@@ -2,10 +2,13 @@
 
 Sem credencial configurada, nada é enviado e nada é simulado: os
 endpoints respondem genérico e a tela avisa que está "em breve".
-Duas vias, sem dependência nova:
-- Resend (HTTPS): RESEND_API_KEY + EMAIL_REMETENTE
+Duas vias gratuitas, sem dependência nova (passo a passo completo
+em docs/email.md — o que cadastrar, onde colar cada variável):
+- Resend (HTTPS): RESEND_API_KEY + EMAIL_REMETENTE (domínio
+  verificado no Resend).
 - SMTP genérico: EMAIL_SMTP_HOST (+ PORTA/USUARIO/SENHA/SSL) +
-  EMAIL_REMETENTE — serve Gmail com senha de app, Brevo, SES etc.
+  EMAIL_REMETENTE — Brevo (smtp-relay.brevo.com:587, remetente
+  verificado), SES etc.
 
 CARTAS_POCKET_BASE_URL (HTTPS) monta o link; o token vai no fragmento
 (#...) da URL, que o navegador não manda ao servidor — não para em
@@ -14,6 +17,7 @@ log de acesso. Nunca logar corpo/link/token.
 from __future__ import annotations
 
 import os
+import re
 import smtplib
 import ssl
 import threading
@@ -30,11 +34,24 @@ def _remetente() -> str:
     return os.environ.get("EMAIL_REMETENTE", "").strip()
 
 
+_REMETENTE_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
+
+
+def provedor() -> str | None:
+    """'resend', 'smtp' ou None — p/ status honesto na tela/doc."""
+    if os.environ.get("RESEND_API_KEY", "").strip():
+        return "resend"
+    if os.environ.get("EMAIL_SMTP_HOST", "").strip():
+        return "smtp"
+    return None
+
+
 def configurado() -> bool:
-    if not _remetente() or not base_url():
+    # Remetente precisa ser e-mail válido e a base URL, HTTPS (link
+    # com token nunca sai em http). Sem isso: desligado, sem simular.
+    if not _REMETENTE_RE.match(_remetente()) or not base_url():
         return False
-    return bool(os.environ.get("RESEND_API_KEY", "").strip()
-                or os.environ.get("EMAIL_SMTP_HOST", "").strip())
+    return provedor() is not None
 
 
 def base_url() -> str | None:

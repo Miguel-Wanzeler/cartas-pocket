@@ -19,16 +19,15 @@ import os
 import secrets
 import time
 import unicodedata
-from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from backend import (contas, correio, fisicas, icones, pagamentos,
+from backend import (contas, correio, fisicas, icones, limites,
+                     pagamentos,
                      protecao_conta as protecao, social, trocas)
 from backend.tcgdex import ClienteTCGdex, TCGdexIndisponivel, id_valido
 
@@ -37,6 +36,7 @@ FRONTEND = RAIZ / "frontend"
 COOKIE_SESSAO = "cp_sessao"
 COOKIE_OAUTH = "cp_oauth"  # state/nonce/verifier, 10 min, httpOnly
 COOKIE_DESAFIO = "cp_desafio_2fa"  # desafio 2FA do login, 5 min
+COOKIE_REAUTH = "cp_reautenticado"  # reauth Google p/ ação sensível, 10 min
 # Cookie Secure: CARTAS_POCKET_HTTPS=1 ou ambiente Railway (HTTPS no edge)
 # ligam automaticamente — não depende de lembrar da env manual em produção.
 HTTPS = (os.environ.get("CARTAS_POCKET_HTTPS") == "1"
@@ -52,7 +52,7 @@ cliente_fisicas = fisicas.ClienteFisicas()
 # Rate limiting em memória, por IP: (limite, janela em segundos).
 # Login/cadastro bem mais restritos que a API geral.
 LIMITES = {
-    "/api/entrar": (10, 300),
+    "/api/entrar": (20, 300),
     "/api/cadastrar": (10, 300),
     "/api/excluir-conta": (5, 300),
     "/api/trocar-senha": (5, 300),
@@ -95,7 +95,6 @@ LIMITES = {
     "POST /api/ficharios": (10, 300),
 }
 LIMITE_GERAL = (180, 60)
-_hits: dict[str, deque] = defaultdict(deque)
 
 
 def _limite_para(metodo: str, caminho: str) -> tuple[tuple[int, int], str]:
@@ -134,58 +133,24 @@ def _ip_real(request: Request) -> str:
 
 
 def _rate_limit(request: Request) -> bool:
+    # Persistente no SQLite (backend/limites.py): restart/deploy não
+    # zera a trava e réplicas com o mesmo banco compartilham.
     (limite, janela), balde = _limite_para(request.method, request.url.path)
-    chave = f"{_ip_real(request)}:{balde}"
-    agora = time.monotonic()
-    if len(_hits) > 10000:  # poda: chaves velhas não acumulam memória
-        for velha in [k for k, f in _hits.items()
-                      if not f or f[-1] < agora - 3600]:
-            del _hits[velha]
-    fila = _hits[chave]
-    while fila and fila[0] < agora - janela:
-        fila.popleft()
-    if len(fila) >= limite:
-        return False
-    fila.append(agora)
-    return True
+    return limites.permitir(f"{_ip_real(request)}:{balde}", limite, janela)
 
 
-# Trava progressiva por conta (além do limite por IP): credential stuffing
-# distribuído encontra barreira mesmo trocando de IP. Chave = hash do
-# e-mail digitado (vale exista ou não a conta: não vaza existência).
-_falhas_login: dict[str, deque] = defaultdict(deque)
-_bloqueio_login: dict[str, float] = {}
+# Trava progressiva por conta+IP (backend/limites.py): errar a senha
+# de outra pessoa não tranca a vítima (DoS), só pausa o IP atacante.
+def _login_bloqueado(email: str, request: Request) -> bool:
+    return limites.login_bloqueado(email, _ip_real(request))
 
 
-def _chave_conta(email: str) -> str:
-    return hashlib.sha256(email.encode()).hexdigest()
+def _registrar_falha_login(email: str, request: Request) -> None:
+    limites.registrar_falha_login(email, _ip_real(request))
 
 
-def _login_bloqueado(email: str) -> bool:
-    return _bloqueio_login.get(_chave_conta(email), 0) > time.monotonic()
-
-
-def _registrar_falha_login(email: str) -> None:
-    chave = _chave_conta(email)
-    agora = time.monotonic()
-    if len(_falhas_login) > 10000:
-        for velha in [k for k, f in _falhas_login.items()
-                      if not f or f[-1] < agora - 3600]:
-            del _falhas_login[velha]
-            _bloqueio_login.pop(velha, None)
-    fila = _falhas_login[chave]
-    while fila and fila[0] < agora - 900:
-        fila.popleft()
-    fila.append(agora)
-    if len(fila) >= 10:  # 10 falhas/15min -> pausa de 5min p/ essa conta
-        _bloqueio_login[chave] = agora + 300
-        fila.clear()
-
-
-def _limpar_falhas_login(email: str) -> None:
-    chave = _chave_conta(email)
-    _falhas_login.pop(chave, None)
-    _bloqueio_login.pop(chave, None)
+def _limpar_falhas_login(email: str, request: Request) -> None:
+    limites.limpar_falhas_login(email, _ip_real(request))
 
 
 class LimiteCorpoMiddleware:
@@ -291,6 +256,42 @@ def _usuario(request: Request) -> dict:
     return usuario
 
 
+def _exigir_email_verificado(usuario: dict) -> None:
+    """Ação sensível (oferta/proposta/sacola/assinatura) exige e-mail
+    verificado: cadastro manual sem confirmação pode ser e-mail de
+    outra pessoa. Enquanto o envio não estiver configurado, conta
+    manual fica sem essas ações (Google já vem verificado) — nada é
+    simulado; ver docs/email.md."""
+    if not usuario.get("email_verificado"):
+        detalhe = (
+            "Confirma teu e-mail antes disso: te enviamos um link de "
+            "confirmação (confere a caixa de entrada e o spam). Sem "
+            "confirmar, ofertas, propostas e assinatura ficam pausadas."
+            if correio.configurado() else
+            "Isso exige e-mail confirmado, e o envio de confirmação "
+            "ainda não está configurado por aqui. Entra com Google "
+            "(e-mail já verificado) ou espera a ativação do e-mail — "
+            "ofertas, propostas e assinatura ficam pausadas até lá.")
+        raise HTTPException(status_code=403, detail=detalhe)
+
+
+def _exigir_reautenticacao(usuario: dict, acao: str,
+                           request: Request) -> None:
+    """Conta só-Google: ação sensível exige login Google fresco
+    (reautenticação de até 10 min), não só a sessão aberta — sessão
+    roubada não apaga a conta nem ativa 2FA do atacante."""
+    if usuario["tem_senha"]:
+        return
+    if protecao.reautenticacao_valida(
+            request.cookies.get(COOKIE_REAUTH), usuario["id"], acao):
+        return
+    raise HTTPException(
+        status_code=401,
+        detail="Por segurança, confirma que é tu entrando de novo "
+               "com o Google antes disso.",
+        headers={"X-Reautenticacao": acao})
+
+
 def _agente(request: Request | None) -> str:
     return request.headers.get("user-agent", "")[:160] if request else ""
 
@@ -321,16 +322,17 @@ def _resposta_login(usuario_id: int, email: str,
     return _resposta_com_sessao(usuario_id, email, request)
 
 
-def _confirmar_senha(usuario: dict, senha: str) -> None:
+def _confirmar_senha(usuario: dict, senha: str,
+                     request: Request) -> None:
     """Reautenticação de ação sensível, com a mesma trava progressiva
     do login (sessão roubada não vira oráculo de senha)."""
-    if _login_bloqueado(usuario["email"]):
+    if _login_bloqueado(usuario["email"], request):
         raise HTTPException(
             status_code=429,
             detail="Muitas tentativas para essa conta. Espera alguns "
                    "minutos e tenta de novo.")
     if contas.autenticar(usuario["email"], senha) != usuario["id"]:
-        _registrar_falha_login(usuario["email"])
+        _registrar_falha_login(usuario["email"], request)
         raise HTTPException(status_code=401, detail="Senha incorreta.")
 
 
@@ -389,31 +391,46 @@ def cadastrar(dados: Credenciais, request: Request):
             detail="A senha precisa ter de 10 a 128 caracteres e não "
                    "pode ser uma senha comum nem o teu e-mail.")
     usuario_id = contas.criar_usuario(email, dados.senha)
-    if usuario_id is None:
-        # Genérico de propósito: não confirma se o e-mail já tem conta
-        # (a enumeração completa só some com verificação de e-mail).
-        raise HTTPException(
-            status_code=409,
-            detail="Não foi possível cadastrar com esses dados. "
-                   "Se já tiver conta, tenta entrar.")
-    _enviar_email_token(usuario_id, email, "confirmacao")
-    return _resposta_com_sessao(usuario_id, email, request)
+    if usuario_id is not None:
+        _enviar_email_token(usuario_id, email, "confirmacao")
+    elif correio.configurado():
+        # Já tinha conta: avisa a dona pelo e-mail (sem revelar nada
+        # na resposta). Quem cadastrou e-mail alheio não ganha sessão
+        # nem ações sensíveis sem confirmar; a dona recupera pelo
+        # "esqueci minha senha", que revoga sessões do impostor.
+        correio.enviar_async(
+            email, "Tentativa de cadastro — Cartas Pocket",
+            "Oi! Alguém tentou cadastrar este e-mail no Cartas "
+            "Pocket, mas ele já tem conta. Se foi tu, é só entrar "
+            "(ou usar 'Esqueci minha senha'). Se não foi tu, ignora "
+            "— nenhuma conta nova foi criada.")
+    # Resposta SEMPRE igual, exista ou não a conta, e sem sessão:
+    # cadastro não enumera e-mail. Entra depois com a senha.
+    return {"ok": True,
+            "detail": "Se o e-mail estiver livre, a conta foi criada. "
+                      + ("Te enviamos um link de confirmação — "
+                         "confirma o e-mail e entra com tua senha. "
+                         if correio.configurado() else
+                         "Entra com tua senha; a confirmação de "
+                         "e-mail ainda está sendo ativada por aqui. ")
+                      + "Se já tiver conta, entra ou usa "
+                        "\"Esqueci minha senha\"."}
 
 
 @app.post("/api/entrar")
 def entrar(dados: Credenciais, request: Request):
     email = dados.email.strip().lower()
-    if _login_bloqueado(email):
+    if _login_bloqueado(email, request):
         raise HTTPException(
             status_code=429,
             detail="Muitas tentativas para essa conta. Espera alguns "
                    "minutos e tenta de novo.")
     usuario_id = contas.autenticar(email, dados.senha) if contas.email_valido(email) else None
     if usuario_id is None:
-        _registrar_falha_login(email)
+        _registrar_falha_login(email, request)
         # Mesma mensagem exista ou não a conta.
         raise HTTPException(status_code=401, detail="E-mail ou senha incorretos.")
-    _limpar_falhas_login(email)
+    _limpar_falhas_login(email, request)
     return _resposta_login(usuario_id, email, request)
 
 
@@ -429,7 +446,7 @@ def trocar_senha(dados: TrocarSenha, request: Request):
         raise HTTPException(
             status_code=422,
             detail="Conta só com Google não tem senha para trocar.")
-    _confirmar_senha(usuario, dados.senha_atual)
+    _confirmar_senha(usuario, dados.senha_atual, request)
     if not protecao.senha_forte(dados.nova_senha, usuario["email"]):
         raise HTTPException(
             status_code=422,
@@ -475,7 +492,8 @@ def eu(request: Request):
                            else contas.TEMA_PADRAO),
             "favorito": ({"nome": usuario.get("favorito_nome"),
                           "imagem": usuario.get("favorito_imagem")}
-                         if usuario and usuario.get("favorito_nome")
+                         if usuario and usuario["premium"]
+                         and usuario.get("favorito_nome")
                          else None)}
 
 
@@ -532,13 +550,16 @@ def definir_tema(request: Request, dados: TemaPedido):
 def excluir_conta(request: Request, dados: Credenciais):
     usuario = _usuario(request)
     if usuario["tem_senha"]:
-        _confirmar_senha(usuario, dados.senha)
-    elif dados.email.strip().lower() != usuario["email"]:
-        # Conta só-social: reconfirma digitando o e-mail da conta —
-        # sessão roubada sozinha não apaga a conta num clique.
-        raise HTTPException(
-            status_code=401,
-            detail="Para excluir, digita o e-mail da conta para confirmar.")
+        _confirmar_senha(usuario, dados.senha, request)
+    else:
+        # Conta só-Google: digitar o e-mail (que /api/eu entrega) não
+        # prova nada. Exige reautenticação Google fresca + o e-mail.
+        _exigir_reautenticacao(usuario, "excluir-conta", request)
+        if dados.email.strip().lower() != usuario["email"]:
+            raise HTTPException(
+                status_code=401,
+                detail="Para excluir, digita o e-mail da conta para "
+                       "confirmar.")
     contas.excluir_usuario(usuario["id"])
     resposta = JSONResponse({"ok": True})
     resposta.delete_cookie(COOKIE_SESSAO, path="/")
@@ -568,7 +589,8 @@ class CodigoPedido(BaseModel):
 @app.get("/api/conta/status")
 def conta_status():
     """O que a tela pode oferecer sem prometer o que não há."""
-    return {"email_configurado": correio.configurado()}
+    return {"email_configurado": correio.configurado(),
+            "email_provedor": correio.provedor() if correio.configurado() else None}
 
 
 @app.post("/api/esqueci-senha")
@@ -580,6 +602,13 @@ def esqueci_senha(dados: EmailPedido):
         usuario = protecao.usuario_por_email(email)
         if usuario and usuario["tem_senha"]:
             _enviar_email_token(usuario["id"], email, "redefinicao")
+    if not correio.configurado():
+        # Honesto p/ todo mundo (não revela conta): nada foi enviado.
+        return {"ok": True,
+                "detail": "A recuperação por e-mail ainda não está "
+                          "configurada por aqui — nenhum link foi "
+                          "enviado. Se tua conta é com Google, entra "
+                          "pelo botão do Google."}
     return {"ok": True,
             "detail": "Se houver uma conta com esse e-mail, enviamos "
                       "um link para criar uma senha nova."}
@@ -664,7 +693,9 @@ def conta_seguranca(request: Request):
 def dois_fa_iniciar(dados: CodigoPedido, request: Request):
     usuario = _usuario(request)
     if usuario["tem_senha"]:
-        _confirmar_senha(usuario, dados.senha)
+        _confirmar_senha(usuario, dados.senha, request)
+    else:
+        _exigir_reautenticacao(usuario, "2fa", request)
     try:
         return protecao.iniciar_2fa(usuario["id"], usuario["email"])
     except protecao.ProtecaoIndisponivel as erro:
@@ -676,8 +707,12 @@ def dois_fa_iniciar(dados: CodigoPedido, request: Request):
 @app.post("/api/2fa/confirmar")
 def dois_fa_confirmar(dados: CodigoPedido, request: Request):
     usuario = _usuario(request)
+    if not usuario["tem_senha"]:
+        _exigir_reautenticacao(usuario, "2fa", request)
     try:
-        codigos = protecao.confirmar_2fa(usuario["id"], dados.codigo)
+        codigos = protecao.confirmar_2fa(
+            usuario["id"], dados.codigo,
+            request.cookies.get(COOKIE_SESSAO))
     except protecao.ProtecaoInvalida as erro:
         raise HTTPException(status_code=422, detail=str(erro))
     return {"ok": True, "codigos_recuperacao": codigos,
@@ -690,12 +725,15 @@ def dois_fa_confirmar(dados: CodigoPedido, request: Request):
 def dois_fa_desativar(dados: CodigoPedido, request: Request):
     usuario = _usuario(request)
     if usuario["tem_senha"]:
-        _confirmar_senha(usuario, dados.senha)
+        _confirmar_senha(usuario, dados.senha, request)
+    else:
+        _exigir_reautenticacao(usuario, "2fa", request)
     if not protecao.verificar_2fa(usuario["id"], dados.codigo):
         raise HTTPException(
             status_code=401,
             detail="Código do autenticador não confere.")
-    protecao.desativar_2fa(usuario["id"])
+    protecao.desativar_2fa(usuario["id"],
+                           request.cookies.get(COOKIE_SESSAO))
     return {"ok": True}
 
 
@@ -784,11 +822,25 @@ def _ler_oauth(cookie: str | None) -> dict | None:
 
 
 @app.get("/api/auth/google")
-def google_iniciar():
+def google_iniciar(request: Request, reauth: str = ""):
+    """Login normal ou reautenticação (reauth=excluir-conta|2fa, só
+    logado): força login fresco no Google e amarra à conta/ação."""
+    reautenticar = reauth in protecao.ACOES_REAUTENTICACAO
+    usuario = None
+    if reautenticar:
+        usuario = contas.usuario_da_sessao(
+            request.cookies.get(COOKIE_SESSAO))
+        if not usuario:
+            return RedirectResponse("/entrar.html?erro=social",
+                                    status_code=302)
     try:
-        url, dados = social.iniciar()
+        url, dados = social.iniciar(reautenticar=reautenticar)
     except social.SocialIndisponivel:
         return RedirectResponse("/entrar.html?social=indisponivel", status_code=302)
+    if reautenticar:
+        dados["reautenticar"] = True
+        dados["reauth_acao"] = reauth
+        dados["reauth_usuario_id"] = usuario["id"]
     resposta = RedirectResponse(url, status_code=302)
     resposta.set_cookie(
         COOKIE_OAUTH, _assinar_oauth(dados), max_age=600, httponly=True,
@@ -804,6 +856,31 @@ def google_callback(request: Request, code: str = "", state: str = ""):
         identidade = social.concluir(code, state, guardado)
     except (social.SocialInvalido, social.SocialIndisponivel):
         resposta = RedirectResponse("/entrar.html?erro=social", status_code=302)
+        resposta.delete_cookie(COOKIE_OAUTH, path="/api/auth/google")
+        return resposta
+    if guardado and guardado.get("reautenticar"):
+        # Reautenticação: tem de ser a MESMA conta logada e a MESMA
+        # identidade Google vinculada. Não cria sessão nova de login;
+        # emite prova curta amarrada à ação e volta pro perfil.
+        usuario = contas.usuario_da_sessao(
+            request.cookies.get(COOKIE_SESSAO))
+        acao = str(guardado.get("reauth_acao") or "")
+        if (not usuario
+                or usuario["id"] != guardado.get("reauth_usuario_id")
+                or acao not in protecao.ACOES_REAUTENTICACAO
+                or not contas.identidade_confere(
+                    usuario["id"], "google", identidade["sub"])):
+            resposta = RedirectResponse(
+                "/perfil.html?erro=reautenticacao", status_code=302)
+            resposta.delete_cookie(COOKIE_OAUTH, path="/api/auth/google")
+            return resposta
+        resposta = RedirectResponse(
+            f"/perfil.html?reautenticado={acao}", status_code=302)
+        resposta.set_cookie(
+            COOKIE_REAUTH,
+            protecao.criar_reautenticacao(usuario["id"], acao),
+            max_age=protecao.TTL_REAUTENTICACAO, httponly=True,
+            samesite="lax", secure=HTTPS, path="/api")
         resposta.delete_cookie(COOKIE_OAUTH, path="/api/auth/google")
         return resposta
     usuario_id = contas.vincular_ou_criar_social(
@@ -883,6 +960,7 @@ def planos(request: Request):
 @app.post("/api/premium/assinar")
 def assinar(dados: Assinatura, request: Request):
     usuario = _usuario(request)
+    _exigir_email_verificado(usuario)
     if dados.plano not in pagamentos.PLANOS:
         raise HTTPException(status_code=422, detail="Plano inválido.")
     try:
@@ -917,20 +995,42 @@ async def premium_webhook(request: Request):
         pagamento = pagamentos.buscar_pagamento(data_id)
     except pagamentos.WebhookInvalido:
         raise HTTPException(status_code=502, detail="Não deu para confirmar.")
-    if pagamento.get("status") != "approved":
-        return {"ok": True, "status": pagamento.get("status")}
+    status = pagamento.get("status")
+    if status not in ("approved", "refunded", "charged_back"):
+        return {"ok": True, "status": status}
     referencia = str(pagamento.get("external_reference") or "")
-    try:
-        usuario_id_txt, plano = referencia.split(":", 1)
-        usuario_id = int(usuario_id_txt)
-        dias = pagamentos.PLANOS[plano]["dias"]
-    except (ValueError, KeyError):
+    pedido = contas.obter_pedido_premium(referencia)
+    if pedido:
+        usuario_id = pedido["usuario_id"]
+        plano = pedido["plano"]
+        valor_esperado = pedido["valor_centavos"]
+    else:
+        # Referência legada "usuario:plano" (checkout anterior ao
+        # pedido congelado): confere contra o preço atual.
+        try:
+            usuario_id_txt, plano = referencia.split(":", 1)
+            usuario_id = int(usuario_id_txt)
+            valor_esperado = None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Referência inválida.")
+    if plano not in pagamentos.PLANOS:
         raise HTTPException(status_code=422, detail="Referência inválida.")
+    dias = pagamentos.PLANOS[plano]["dias"]
     try:
-        # Valor/moeda/coletor têm de bater com o plano vendido.
-        valor_centavos = pagamentos.conferir_pagamento(pagamento, plano)
+        # Valor/moeda/coletor têm de bater com o pedido congelado
+        # (tolerância só p/ cupom do MP / 1 centavo).
+        valor_centavos = pagamentos.conferir_pagamento(
+            pagamento, plano, valor_esperado)
     except pagamentos.WebhookInvalido:
         raise HTTPException(status_code=422, detail="Pagamento divergente.")
+    if status in ("refunded", "charged_back"):
+        # Estorno/chargeback REMOVE o Premium deste pagamento,
+        # idempotente: repetição não debita de novo.
+        resultado = contas.revogar_pagamento(
+            data_id, usuario_id, plano, dias, valor_centavos)
+        return {"ok": True, "status": status,
+                "premium_ate": resultado["premium_ate"],
+                "ja_revogado": resultado["ja_revogado"]}
     # Idempotente: retentativa/replay do mesmo payment_id não credita 2x.
     resultado = contas.processar_pagamento(
         data_id, usuario_id, plano, dias, valor_centavos)
@@ -1499,6 +1599,7 @@ def trocas_listar(request: Request, q: str = "", limite: int = 50):
             "procura_texto": oferta["procura_texto"],
             "criado_em": oferta["criado_em"],
             "minha": bool(usuario and usuario["id"] == oferta["usuario_id"]),
+            "dono_premium": bool(oferta.get("dono_premium")),
             "carta": carta,
         })
         if len(resultado) >= max(1, min(100, limite)):
@@ -1511,6 +1612,7 @@ def trocas_listar(request: Request, q: str = "", limite: int = 50):
 @app.post("/api/trocas")
 def trocas_publicar(dados: OfertaTroca, request: Request):
     usuario = _usuario(request)
+    _exigir_email_verificado(usuario)
     item = ItemFisica(carta_id=dados.carta_id, condicao=dados.condicao,
                       idioma=dados.idioma, qtd=dados.qtd,
                       qtd_troca=dados.qtd)
@@ -1544,6 +1646,7 @@ def trocas_remover(oferta_id: int, request: Request):
 @app.post("/api/trocas/{oferta_id}/proposta")
 def trocas_propor(oferta_id: int, dados: PropostaTroca, request: Request):
     usuario = _usuario(request)
+    _exigir_email_verificado(usuario)
     if not fisicas.carta_id_valido(dados.oferece_carta_id):
         raise HTTPException(status_code=422, detail="Id de carta inválido.")
     try:
@@ -1577,6 +1680,7 @@ def trocas_minhas(request: Request):
 def trocas_responder(proposta_id: int, dados: ResponderProposta,
                      request: Request):
     usuario = _usuario(request)
+    _exigir_email_verificado(usuario)
     if dados.aceitar is not None:
         aceitar = dados.aceitar
     elif dados.status in ("aceita", "recusada"):
@@ -1796,6 +1900,7 @@ class NovaSacola(BaseModel):
 @app.post("/api/trocas/sacola")
 def sacola_criar(dados: NovaSacola, request: Request):
     usuario = _usuario(request)
+    _exigir_email_verificado(usuario)
     try:
         return {"sacola": _extras_mod.criar_sacola(
             usuario["id"], dados.oferta_ids,
@@ -1827,6 +1932,7 @@ class ResponderSacola(BaseModel):
 def sacola_responder(sacola_id: int, dados: ResponderSacola,
                      request: Request):
     usuario = _usuario(request)
+    _exigir_email_verificado(usuario)
     try:
         return {"sacola": _extras_mod.responder_sacola(
             usuario["id"], sacola_id, dados.status)}
@@ -2036,11 +2142,31 @@ def service_worker():
     return resposta
 
 
-app.mount("/css", StaticFiles(directory=FRONTEND / "css"), name="css")
-app.mount("/js", StaticFiles(directory=FRONTEND / "js"), name="js")
 icones.gerar_icones(FRONTEND / "icons")  # PNGs fora do git, nascem na subida
-app.mount("/icons", StaticFiles(directory=FRONTEND / "icons"), name="icons")
-app.mount("/img", StaticFiles(directory=FRONTEND / "img"), name="img")
+
+# Estáticos por ALLOWLIST (pasta + extensão + nome simples): arquivo
+# novo/jogado na pasta (backup, .env, dump) nunca é servido por engano.
+_ESTATICOS = {
+    "css": {".css"},
+    "js": {".js"},
+    "icons": {".png"},
+    "img": {".svg", ".png", ".jpg", ".jpeg", ".webp"},
+}
+import re as _re_estatico  # noqa: E402
+_NOME_ESTATICO_RE = _re_estatico.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+@app.get("/{pasta}/{arquivo}")
+def estatico(pasta: str, arquivo: str):
+    extensoes = _ESTATICOS.get(pasta)
+    if (not extensoes or not _NOME_ESTATICO_RE.match(arquivo)
+            or ".." in arquivo
+            or Path(arquivo).suffix.lower() not in extensoes):
+        raise HTTPException(status_code=404, detail="Não encontrado.")
+    caminho = FRONTEND / pasta / arquivo
+    if not caminho.is_file():
+        raise HTTPException(status_code=404, detail="Não encontrado.")
+    return FileResponse(caminho)
 
 
 @app.exception_handler(404)

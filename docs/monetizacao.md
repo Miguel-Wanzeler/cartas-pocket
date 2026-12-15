@@ -39,6 +39,12 @@ local de teste: `.venv/bin/python scripts/premium_admin.py email 30`.
    MERCADO_PAGO_WEBHOOK_SECRET=...
    CARTAS_POCKET_BASE_URL=https://SEU-DOMINIO
    ```
+   Sem `MERCADO_PAGO_COLLECTOR_ID` o pagamento fica desligado de
+   propósito: o webhook confere que o recebedor é a tua conta.
+   Estorno/chargeback no painel remove o Premium daquele pagamento
+   automaticamente (webhook `refunded`/`charged_back`, idempotente).
+   O valor conferido é o do pedido congelado no checkout (cupom do
+   próprio MP é aceito; desconto sem cupom, não).
 5. Testa primeiro com credenciais de **teste** (usuários de teste do
    Mercado Pago), confere o webhook ativando, só depois troca para produção.
 6. Renovação: hoje é compra avulsa de 30/365 dias (sem débito recorrente

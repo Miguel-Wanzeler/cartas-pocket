@@ -19,15 +19,16 @@ def cliente(tmp_path, monkeypatch):
     for chave in ("MERCADO_PAGO_ACCESS_TOKEN", "MERCADO_PAGO_WEBHOOK_SECRET",
                   "CARTAS_POCKET_BASE_URL", "MERCADO_PAGO_COLLECTOR_ID"):
         monkeypatch.delenv(chave, raising=False)
-    main._hits.clear()
-    main._falhas_login.clear()
-    main._bloqueio_login.clear()
     return TestClient(main.app)
 
 
 def cadastrar(cliente, email="miguel@exemplo.com", senha="senha-forte-123"):
-    return cliente.post("/api/cadastrar", headers=H,
-                        json={"email": email, "senha": senha})
+    r = cliente.post("/api/cadastrar", headers=H,
+                     json={"email": email, "senha": senha})
+    if r.status_code == 200:
+        cliente.post("/api/entrar", headers=H,
+                     json={"email": email, "senha": senha})
+    return r
 
 
 def test_openapi_fechado_e_headers(cliente):
@@ -56,10 +57,13 @@ def test_corpo_grande_demais_413(cliente):
 
 
 def test_cadastro_duplicado_mensagem_generica(cliente):
-    assert cadastrar(cliente).status_code == 200
-    r = cadastrar(cliente)
-    assert r.status_code == 409
-    assert "já tem conta" not in r.json()["detail"]
+    r1 = cadastrar(cliente)
+    cliente.post("/api/sair", headers=H, json={})
+    r = cliente.post("/api/cadastrar", headers=H, json={
+        "email": "miguel@exemplo.com", "senha": "outra-senha-123"})
+    assert r.status_code == r1.status_code == 200
+    assert r.json() == r1.json()  # idêntico: não enumera
+    assert cliente.get("/api/eu").json()["logado"] is False
 
 
 def test_trava_por_conta_no_login(cliente):
@@ -69,7 +73,6 @@ def test_trava_por_conta_no_login(cliente):
         r = cliente.post("/api/entrar", headers=H, json={
             "email": "miguel@exemplo.com", "senha": "errada-12345"})
         assert r.status_code == 401
-    main._hits.clear()  # simula IPs distribuídos: trava é da conta
     r = cliente.post("/api/entrar", headers=H, json={
         "email": "miguel@exemplo.com", "senha": "senha-forte-123"})
     assert r.status_code == 429
@@ -118,6 +121,8 @@ def _mp(cliente, monkeypatch, pagamento):
     monkeypatch.setenv("MERCADO_PAGO_ACCESS_TOKEN", "token-teste")
     monkeypatch.setenv("MERCADO_PAGO_WEBHOOK_SECRET", "segredo-webhook")
     monkeypatch.setenv("CARTAS_POCKET_BASE_URL", "https://exemplo.test")
+    monkeypatch.setenv("MERCADO_PAGO_COLLECTOR_ID", "123456")
+    pagamento.setdefault("collector_id", 123456)
     monkeypatch.setattr(pagamentos, "buscar_pagamento",
                         lambda pid: pagamento)
 

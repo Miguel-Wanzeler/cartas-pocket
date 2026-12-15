@@ -10,7 +10,15 @@ async function assinar(plano) {
   mostrar("erro", "");
   try {
     const dados = await enviarJSON("/api/premium/assinar", "POST", { plano });
-    if (dados.checkout) location.href = dados.checkout;
+    // Redirect só p/ host oficial do Mercado Pago (defesa extra: o
+    // servidor já valida, aqui ninguém manda o usuário p/ phishing).
+    const url = new URL(dados.checkout || "", location.origin);
+    if (url.protocol === "https:" &&
+        /(^|\.)mercadopago\.(com\.br|com)$/.test(url.hostname)) {
+      location.href = url.href;
+    } else {
+      mostrar("erro", "Checkout inválido. Tenta de novo daqui a pouco.");
+    }
   } catch (erro) {
     mostrar("erro", erro.message);
   }
@@ -55,7 +63,7 @@ async function carregarTemas() {
     alvo.innerHTML = `<h2>Temas</h2>
       <p class="sub">${dados.premium
         ? "Escolhe teu tema: fica salvo na conta e vale em todas as páginas e dispositivos. Novos temas entram no catálogo com o tempo."
-        : "O tema oficial é a Pokébola. Premium troca de tema quando quiser, com a escolha salva na conta — e novos temas entram no catálogo com o tempo. Pré-visualiza aí:"}</p>
+        : "O tema oficial é a Pokébola. Premium troca de tema quando quiser, com a escolha salva na conta — e novos temas entram no catálogo com o tempo. Pré-visualiza por 60 segundos aí:"}</p>
       <div class="temas-grade">${cartoes}</div>
       <p class="sub">E no <a href="/perfil.html">Perfil</a>, Premium escolhe o Pokémon favorito de fundo.</p>`;
     alvo.querySelectorAll("[data-tema-escolher]").forEach((btn) => {
@@ -72,7 +80,7 @@ async function carregarEstatisticas() {
   try {
     const dados = await buscarJSON("/api/premium/estatisticas");
     const raridades = Object.entries(dados.por_raridade)
-      .map(([nome, v]) => `<tr><td>${escapar(nome)}</td><td>${v.unicas}</td><td>${v.copias}</td></tr>`)
+      .map(([nome, v]) => `<tr><td>${escapar(nome)}</td><td>${escapar(v.unicas)}</td><td>${escapar(v.copias)}</td></tr>`)
       .join("");
     const faltantes = dados.faltantes_mais_raras
       .map((c) => `<li>${escapar(c.nome || c.id)} — ${escapar(c.raridade || "")} (${escapar(c.expansao || "")})</li>`)
@@ -114,7 +122,7 @@ async function iniciar() {
           <li>Ofertas de troca ilimitadas (grátis: até 5 ativas)</li>
           <li>Fichários compartilháveis ilimitados (grátis: 1)</li>
           <li>Selo Premium no perfil de trocas</li>
-          <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
+          <li>Wishlist ilimitada (grátis: até ${escapar(dados.wishlist_limite_gratis)})</li>
           <li>Catálogo de temas Premium (Floresta de vidro, Clareira, Energia e os próximos): troca quando quiser, escolha salva na conta + fundo só com cartas do teu Pokémon favorito</li>
         </ul>
         ${dados.premium
@@ -136,7 +144,7 @@ async function iniciar() {
           <li>Entrada rápida, analisador de troca justa, match na tua cidade</li>
           <li>Histórico de 30 dias, Pokédex de espécies, quanto falta pro deck</li>
           <li>1 fichário compartilhável 3×3</li>
-          <li>Wishlist até ${dados.wishlist_limite_gratis} cartas</li>
+          <li>Wishlist até ${escapar(dados.wishlist_limite_gratis)} cartas</li>
           <li>“Vale abrir esse pacote?”</li>
           <li>Perfil com pontuação Pocket por raridade</li>
           <li>Adicionar rápido pelo telefone, em lote</li>

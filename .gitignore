@@ -22,3 +22,9 @@ frontend/icons/*.png
 *.bak
 *backup*.db
 *backup*.sqlite3
+*.sql
+*.zip
+*.tar.gz
+*.log
+*.sqlite3
+*.sqlite

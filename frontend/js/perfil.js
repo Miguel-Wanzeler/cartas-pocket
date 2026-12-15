@@ -51,7 +51,7 @@ function secaoFisicasHTML(valor) {
     <article class="carta tenho">
       ${imagemCartaHTML(c)}
       <div class="nome">${escapar(c.nome || c.id)}</div>
-      <div class="detalhe">${c.qtd} cópia(s) · ${escapar(formatarBRL(c.preco_unitario_brl != null ? c.preco_unitario_brl : c.preco_brl))} cada</div>
+      <div class="detalhe">${escapar(c.qtd)} cópia(s) · ${escapar(formatarBRL(c.preco_unitario_brl != null ? c.preco_unitario_brl : c.preco_brl))} cada</div>
       <div class="chip pessego">${escapar(formatarBRL(c.valor_brl != null ? c.valor_brl : c.total_brl))}</div>
     </article>`).join("");
   const detalhe = valor.detalhe_premium;
@@ -75,8 +75,8 @@ function secaoFisicasHTML(valor) {
   return `<section class="painel painel-valor">
     ${cabecalho}
     <div class="numero-grande">${escapar(formatarBRL(valor.total_brl))}</div>
-    <p class="sub" style="margin:0">valor de referência · ${valor.unicas} cartas únicas · ${valor.copias} cópias${
-      valor.sem_preco ? ` · ${valor.sem_preco} carta(s) sem preço ainda, fora da conta` : ""}</p>
+    <p class="sub" style="margin:0">valor de referência · ${escapar(valor.unicas)} cartas únicas · ${escapar(valor.copias)} cópias${
+      valor.sem_preco ? ` · ${escapar(valor.sem_preco)} carta(s) sem preço ainda, fora da conta` : ""}</p>
     ${cambio ? `<p class="sub">${escapar(cambio)}</p>` : ""}
     ${valor.aviso ? `<p class="sub">${escapar(valor.aviso)}</p>` : ""}
     ${maisValiosas ? `<h3>Mais valiosas</h3><div class="grade-cartas grade-raras">${maisValiosas}</div>` : ""}
@@ -125,7 +125,7 @@ async function iniciar() {
       </section>
       <section class="painel formulario-conta" id="excluir">
         <h2>Excluir minha conta</h2>
-        <p class="sub">Apaga conta, sessões, vínculos sociais e coleção da nuvem, sem volta.${eu.tem_senha ? " Confirma com a tua senha." : " Confirma digitando o e-mail da conta."}</p>
+        <p class="sub">Apaga conta, sessões, vínculos sociais e coleção da nuvem, sem volta.${eu.tem_senha ? " Confirma com a tua senha." : " Confirma digitando o e-mail e entrando de novo com o Google."}</p>
         <label>${eu.tem_senha ? "Senha" : "E-mail da conta"}
           <input type="${eu.tem_senha ? "password" : "email"}" id="confirmar-excluir" autocomplete="${eu.tem_senha ? "current-password" : "off"}">
         </label>
@@ -146,8 +146,8 @@ async function iniciar() {
       const r = resumoExpansao(colecao, e.id, e.total_cartas);
       return `<div class="linha-expansao">
         <a href="/expansao.html?id=${encodeURIComponent(e.id)}">${escapar(e.nome)}</a>
-        <span><strong>${r.unicas}/${e.total_cartas}</strong> (${r.pct}%) · ${r.copias} cópias · ❤️ ${r.wishlist}</span>
-        <div class="barra"><div style="width:${r.pct}%"></div></div>
+        <span><strong>${escapar(r.unicas)}/${escapar(e.total_cartas)}</strong> (${escapar(r.pct)}%) · ${escapar(r.copias)} cópias · ❤️ ${escapar(r.wishlist)}</span>
+        <div class="barra"><div style="width:${escapar(r.pct)}%"></div></div>
       </div>`;
     }).join("");
 
@@ -159,12 +159,12 @@ async function iniciar() {
         <h3>Pontos por raridade</h3>
         <table><thead><tr><th>Raridade</th><th>Únicas</th><th>Cópias</th><th>Pontos</th></tr></thead><tbody>
         ${Object.entries(detalhe.por_raridade).map(([nome, v]) =>
-          `<tr><td>${escapar(rotuloRaridade(nome))}</td><td>${v.unicas}</td><td>${v.copias}</td><td>${formatarPontos(v.pontos)}</td></tr>`).join("")}
+          `<tr><td>${escapar(rotuloRaridade(nome))}</td><td>${escapar(v.unicas)}</td><td>${escapar(v.copias)}</td><td>${formatarPontos(v.pontos)}</td></tr>`).join("")}
         </tbody></table>
         <h3>Pontos por expansão</h3>
         <table><thead><tr><th>Expansão</th><th>Únicas</th><th>Cópias</th><th>Pontos</th></tr></thead><tbody>
         ${Object.entries(detalhe.por_expansao).map(([nome, v]) =>
-          `<tr><td>${escapar(nome)}</td><td>${v.unicas}</td><td>${v.copias}</td><td>${formatarPontos(v.pontos)}</td></tr>`).join("")}
+          `<tr><td>${escapar(nome)}</td><td>${escapar(v.unicas)}</td><td>${escapar(v.copias)}</td><td>${formatarPontos(v.pontos)}</td></tr>`).join("")}
         </tbody></table>
         <h3>Faltantes mais raras</h3>
         ${detalhe.faltantes_mais_raras.length
@@ -185,9 +185,9 @@ async function iniciar() {
         <p class="secao-rotulo"><span class="chip">Pocket · pontuação</span></p>
         <div class="numero-grande">${formatarPontos(pontos.pontos)} <span>pts</span></div>
         <p class="sub" style="margin:0">pontuação da coleção · ${formatarPontos(pontos.pontos_unicas)} pts só das únicas</p>
-        <p><strong>${pontos.unicas}/${pontos.total_cartas}</strong> cartas únicas (${pontos.pct_completude}%) ·
-           ${pontos.copias} cópias no total · ❤️ ${pontos.wishlist} na wishlist</p>
-        <div class="barra"><div style="width:${pontos.pct_completude}%"></div></div>
+        <p><strong>${escapar(pontos.unicas)}/${escapar(pontos.total_cartas)}</strong> cartas únicas (${escapar(pontos.pct_completude)}%) ·
+           ${escapar(pontos.copias)} cópias no total · ❤️ ${escapar(pontos.wishlist)} na wishlist</p>
+        <div class="barra"><div style="width:${escapar(pontos.pct_completude)}%"></div></div>
         <p class="sub">${escapar(pontos.aviso)}</p>
         ${tabelaPesos(pontos.pesos, pontos.peso_sem_raridade)}
       </section>
@@ -227,6 +227,11 @@ async function iniciar() {
           : { email: confirmacao, senha: "" });
         location.href = "/";
       } catch (e) {
+        if (e.reautenticacao) {
+          location.href = "/api/auth/google?reauth=" +
+            encodeURIComponent(e.reautenticacao);
+          return;
+        }
         erro.textContent = e.message;
         erro.hidden = false;
         erro.scrollIntoView({ behavior: "smooth" });
@@ -262,7 +267,9 @@ async function carregarSeguranca(eu) {
           ? 'não confirmado <button type="button" class="botao-secundario" id="btn-reenviar">Reenviar confirmação</button>'
           : "confirmação por e-mail em breve (envio ainda não configurado)"}</p>
     <p>Verificação em duas etapas (2FA): <strong>${dados.tem_2fa ? "ativa ✅" : "desativada"}</strong></p>
-    <label>${dados.tem_2fa ? "Senha + código para desativar" : "Senha para ativar o 2FA"}
+    <label>${eu.tem_senha
+      ? (dados.tem_2fa ? "Senha + código para desativar" : "Senha para ativar o 2FA")
+      : "Conta só com Google: vai pedir login Google de novo pra confirmar"}
       <input type="password" id="seg-senha" autocomplete="current-password"
         ${eu.tem_senha ? "" : "disabled placeholder='conta só com Google'"}>
     </label>
@@ -328,9 +335,23 @@ async function carregarSeguranca(eu) {
               <p>${conf.codigos_recuperacao.map((c) =>
                 `<code>${escapar(c)}</code>`).join("<br>")}</p>`;
             aviso("Guarda os códigos de recuperação antes de sair desta tela.");
-          } catch (e) { erro(e.message); }
+          } catch (e) {
+            if (e.reautenticacao) {
+              location.href = "/api/auth/google?reauth=" +
+                encodeURIComponent(e.reautenticacao);
+              return;
+            }
+            erro(e.message);
+          }
         });
-    } catch (e) { erro(e.message); }
+    } catch (e) {
+      if (e.reautenticacao) {
+        location.href = "/api/auth/google?reauth=" +
+          encodeURIComponent(e.reautenticacao);
+        return;
+      }
+      erro(e.message);
+    }
   });
   const desativar = document.getElementById("btn-2fa-desativar");
   if (desativar) desativar.addEventListener("click", async () => {
@@ -340,7 +361,14 @@ async function carregarSeguranca(eu) {
         { senha: senha(), codigo: codigo() });
       aviso("2FA desativado.");
       carregarSeguranca(eu).catch(() => {});
-    } catch (e) { erro(e.message); }
+    } catch (e) {
+      if (e.reautenticacao) {
+        location.href = "/api/auth/google?reauth=" +
+          encodeURIComponent(e.reautenticacao);
+        return;
+      }
+      erro(e.message);
+    }
   });
   for (const botao of alvo.querySelectorAll("[data-revogar]")) {
     botao.addEventListener("click", async () => {

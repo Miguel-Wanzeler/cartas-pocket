@@ -49,9 +49,19 @@
     if (pedido === PADRAO) {
       sessionStorage.removeItem("cp-tema-preview");
     } else if (pedido && TEMAS.indexOf(pedido) !== -1) {
-      sessionStorage.setItem("cp-tema-preview", pedido);
+      sessionStorage.setItem("cp-tema-preview",
+        JSON.stringify({ tema: pedido, desde: Date.now() }));
     }
-    var preview = sessionStorage.getItem("cp-tema-preview");
+    var preview = null;
+    try {
+      var guardado = JSON.parse(sessionStorage.getItem("cp-tema-preview"));
+      // Pré-visualização vale 60s; vencida, volta ao tema salvo/padrão.
+      if (guardado && Date.now() - guardado.desde <= 60000) {
+        preview = guardado.tema;
+      } else {
+        sessionStorage.removeItem("cp-tema-preview");
+      }
+    } catch (e) { sessionStorage.removeItem("cp-tema-preview"); }
     var inicial = (preview && TEMAS.indexOf(preview) !== -1)
       ? preview : localStorage.getItem("cp-tema");
     if (preview && TEMAS.indexOf(preview) !== -1) {

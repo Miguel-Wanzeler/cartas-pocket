@@ -166,6 +166,8 @@ Segurança foi tratada como funcionalidade, não como enfeite:
 - Headers de segurança, CSP restritiva e OpenAPI público desligado.
 - Nenhum segredo versionado; credenciais vivem apenas em variáveis de ambiente.
 - Trocas sem exposição pública de e-mail ou telefone.
+- Cadastro sem enumeração de e-mail; oferta/proposta/assinatura exigem e-mail confirmado (Google já vem verificado).
+- Estorno/chargeback do Mercado Pago remove o Premium; conta só-Google exige reautenticação fresca para excluir conta/2FA.
 - Privacidade e termos em pt-BR, pensados para a LGPD, com exportação e exclusão de conta.
 
 A decisão de usar sessão opaca revogável em vez de JWT neste PWA está documentada no projeto: para web same-site, revogar na hora vale mais do que um token que continua válido até expirar.
@@ -174,7 +176,7 @@ A decisão de usar sessão opaca revogável em vez de JWT neste PWA está docume
 
 - [ ] Ativar login com Google em produção
 - [ ] Ligar pagamentos Premium com Mercado Pago
-- [ ] Ativar confirmação de e-mail e recuperação de senha
+- [ ] Ativar confirmação de e-mail e recuperação de senha (código pronto: [docs/email.md](docs/email.md))
 - [ ] Melhorar reconhecimento de cartas pela câmera
 - [ ] Alertas de preço e de match de troca
 - [ ] Novos temas Premium

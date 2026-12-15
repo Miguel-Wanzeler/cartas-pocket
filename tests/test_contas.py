@@ -10,20 +10,22 @@ H = {"X-Cartas-Pocket": "1"}
 @pytest.fixture()
 def cliente(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTAS_POCKET_DB", str(tmp_path / "teste.db"))
-    main._hits.clear()
     return TestClient(main.app)
 
 
 def cadastrar(cliente, email="miguel@exemplo.com", senha="senha-forte-123"):
-    return cliente.post("/api/cadastrar", json={"email": email, "senha": senha}, headers=H)
+    r = cliente.post("/api/cadastrar", json={"email": email, "senha": senha}, headers=H)
+    if r.status_code == 200:  # cadastro não loga: entra em seguida
+        cliente.post("/api/entrar", json={"email": email, "senha": senha},
+                     headers=H)
+    return r
 
 
 def test_cadastro_login_logout(cliente):
     r = cadastrar(cliente)
     assert r.status_code == 200
-    cookie = r.headers["set-cookie"]
-    assert "HttpOnly" in cookie and "SameSite=lax" in cookie
-    eu = cliente.get("/api/eu").json()
+    assert "set-cookie" not in r.headers  # cadastro não cria sessão
+    eu = cliente.get("/api/eu").json()  # helper já entrou em seguida
     assert eu["logado"] is True and eu["email"] == "miguel@exemplo.com"
     assert eu["tem_senha"] is True and eu["premium"] is False
     assert cliente.post("/api/sair", json={}, headers=H).status_code == 200
@@ -51,7 +53,10 @@ def test_validacao_e_duplicado(cliente):
     assert cliente.post("/api/cadastrar", json={"email": "a@b.com", "senha": "curta"},
                         headers=H).status_code == 422
     assert cadastrar(cliente).status_code == 200
-    assert cadastrar(cliente).status_code == 409
+    # duplicado: mesma resposta genérica, sem enumerar e-mail
+    r = cliente.post("/api/cadastrar", headers=H, json={
+        "email": "miguel@exemplo.com", "senha": "outra-senha-123"})
+    assert r.status_code == 200 and "já tem conta" not in r.json()["detail"]
 
 
 def test_colecao_isolada_por_usuario(cliente):

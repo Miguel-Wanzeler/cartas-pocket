@@ -27,7 +27,6 @@ CARTAS = [
 @pytest.fixture()
 def cliente(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTAS_POCKET_DB", str(tmp_path / "teste.db"))
-    main._hits.clear()
     monkeypatch.setattr(main.cliente, "expansoes", lambda: (EXPANSOES, False))
     monkeypatch.setattr(main.cliente, "expansao", lambda set_id: (
         {"id": "A1", "nome": "Dominação Genética", "total_cartas": 4,
@@ -36,9 +35,13 @@ def cliente(tmp_path, monkeypatch):
 
 
 def cadastrar(cliente):
-    return cliente.post("/api/cadastrar", headers=H,
-                        json={"email": "miguel@exemplo.com",
-                              "senha": "senha-forte-123"})
+    r = cliente.post("/api/cadastrar", headers=H,
+                     json={"email": "miguel@exemplo.com",
+                           "senha": "senha-forte-123"})
+    cliente.post("/api/entrar", headers=H,
+                 json={"email": "miguel@exemplo.com",
+                       "senha": "senha-forte-123"})
+    return r
 
 
 def test_paginas_perfil_e_adicionar(cliente):

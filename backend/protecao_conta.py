@@ -40,6 +40,12 @@ TTL_REDEFINICAO = 3600
 TTL_DESAFIO_2FA = 300
 MAX_TENTATIVAS_DESAFIO = 5
 COOLDOWN_TOKEN = 60  # segundos entre emissões do mesmo tipo
+# Teto ACUMULADO de falhas 2FA por conta (atravessa desafios novos):
+# sem isto, pedir desafio novo zerava a trava e o chute era infinito.
+MAX_FALHAS_2FA = 10
+JANELA_FALHAS_2FA = 900
+BLOQUEIO_2FA_SEGUNDOS = 900
+TTL_REAUTENTICACAO = 600  # reauth Google p/ ação sensível: 10 min
 
 _preparados: set[str] = set()
 _preparar_lock = threading.Lock()
@@ -92,6 +98,23 @@ def _conn():
                         REFERENCES usuarios(id) ON DELETE CASCADE,
                     expira_em INTEGER NOT NULL,
                     tentativas INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS falhas_2fa (
+                    usuario_id INTEGER NOT NULL
+                        REFERENCES usuarios(id) ON DELETE CASCADE,
+                    ts INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS bloqueios_2fa (
+                    usuario_id INTEGER PRIMARY KEY
+                        REFERENCES usuarios(id) ON DELETE CASCADE,
+                    ate INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS reautenticacoes (
+                    token_hash TEXT PRIMARY KEY,
+                    usuario_id INTEGER NOT NULL
+                        REFERENCES usuarios(id) ON DELETE CASCADE,
+                    acao TEXT NOT NULL,
+                    expira_em INTEGER NOT NULL
                 );
             """)
             # Colunas novas em tabelas existentes (migração aditiva).
@@ -372,7 +395,40 @@ def _verificar_totp_conn(conn, usuario_id: int, codigo: str) -> bool:
     return False
 
 
-def confirmar_2fa(usuario_id: int, codigo: str) -> list[str]:
+def _2fa_bloqueado_conn(conn, usuario_id: int) -> bool:
+    row = conn.execute(
+        "SELECT ate FROM bloqueios_2fa WHERE usuario_id = ?",
+        (usuario_id,)).fetchone()
+    return bool(row and row["ate"] > int(time.time()))
+
+
+def _registrar_falha_2fa_conn(conn, usuario_id: int) -> None:
+    agora = int(time.time())
+    conn.execute("INSERT INTO falhas_2fa (usuario_id, ts) VALUES (?, ?)",
+                 (usuario_id, agora))
+    conn.execute("DELETE FROM falhas_2fa WHERE usuario_id = ? AND ts < ?",
+                 (usuario_id, agora - JANELA_FALHAS_2FA))
+    n = conn.execute(
+        "SELECT COUNT(*) AS n FROM falhas_2fa WHERE usuario_id = ?",
+        (usuario_id,)).fetchone()["n"]
+    if n >= MAX_FALHAS_2FA:
+        conn.execute(
+            "INSERT INTO bloqueios_2fa (usuario_id, ate) VALUES (?, ?) "
+            "ON CONFLICT(usuario_id) DO UPDATE SET ate = excluded.ate",
+            (usuario_id, agora + BLOQUEIO_2FA_SEGUNDOS))
+        conn.execute("DELETE FROM falhas_2fa WHERE usuario_id = ?",
+                     (usuario_id,))
+
+
+def _limpar_falhas_2fa_conn(conn, usuario_id: int) -> None:
+    conn.execute("DELETE FROM falhas_2fa WHERE usuario_id = ?",
+                 (usuario_id,))
+    conn.execute("DELETE FROM bloqueios_2fa WHERE usuario_id = ?",
+                 (usuario_id,))
+
+
+def confirmar_2fa(usuario_id: int, codigo: str,
+                  token_sessao_atual: str | None = None) -> list[str]:
     """Ativa o 2FA pendente e devolve 10 códigos de recuperação
     (mostrados uma vez; no banco ficam só os hashes)."""
     conn = _conn()
@@ -382,7 +438,11 @@ def confirmar_2fa(usuario_id: int, codigo: str) -> list[str]:
             (usuario_id,)).fetchone()
         if not row or row["confirmado_em"]:
             raise ProtecaoInvalida("Nenhum 2FA pendente para confirmar.")
+        if _2fa_bloqueado_conn(conn, usuario_id):
+            raise ProtecaoInvalida(
+                "Muitas tentativas de código. Espera alguns minutos.")
         if not _verificar_totp_conn(conn, usuario_id, codigo):
+            _registrar_falha_2fa_conn(conn, usuario_id)
             conn.commit()
             raise ProtecaoInvalida(
                 "Código não confere. Confere o relógio do celular e "
@@ -401,6 +461,16 @@ def confirmar_2fa(usuario_id: int, codigo: str) -> list[str]:
                 "INSERT INTO codigos_recuperacao (codigo_hash, "
                 "usuario_id, usado_em) VALUES (?, ?, NULL)",
                 (_hash(codigo_rec.replace("-", "")), usuario_id))
+        _limpar_falhas_2fa_conn(conn, usuario_id)
+        # Ativar 2FA revoga as OUTRAS sessões: sessão antiga/roubada
+        # não continua dentro depois que o dono ligou a proteção.
+        if token_sessao_atual:
+            conn.execute(
+                "DELETE FROM sessoes WHERE usuario_id = ? AND "
+                "token_hash != ?", (usuario_id, _hash(token_sessao_atual)))
+        else:
+            conn.execute("DELETE FROM sessoes WHERE usuario_id = ?",
+                         (usuario_id,))
         conn.commit()
         return codigos
     finally:
@@ -408,10 +478,15 @@ def confirmar_2fa(usuario_id: int, codigo: str) -> list[str]:
 
 
 def verificar_2fa(usuario_id: int, codigo: str) -> bool:
-    """Código do autenticador OU código de recuperação (uso único)."""
+    """Código do autenticador OU código de recuperação (uso único).
+    Falhas acumulam por conta atravessando desafios: 10 erros em
+    15 min bloqueiam a verificação por 15 min."""
     conn = _conn()
     try:
+        if _2fa_bloqueado_conn(conn, usuario_id):
+            return False
         if _verificar_totp_conn(conn, usuario_id, codigo):
+            _limpar_falhas_2fa_conn(conn, usuario_id)
             conn.commit()
             return True
         limpo = re.sub(r"[^A-Za-z0-9]", "", str(codigo or "")).upper()
@@ -420,19 +495,28 @@ def verificar_2fa(usuario_id: int, codigo: str) -> bool:
                 "UPDATE codigos_recuperacao SET usado_em = ? WHERE "
                 "codigo_hash = ? AND usuario_id = ? AND usado_em IS NULL",
                 (int(time.time()), _hash(limpo), usuario_id))
-            conn.commit()
-            return cur.rowcount > 0
+            if cur.rowcount > 0:
+                _limpar_falhas_2fa_conn(conn, usuario_id)
+                conn.commit()
+                return True
+        _registrar_falha_2fa_conn(conn, usuario_id)
         conn.commit()
         return False
     finally:
         conn.close()
 
 
-def desativar_2fa(usuario_id: int) -> None:
+def desativar_2fa(usuario_id: int,
+                  token_sessao_atual: str | None = None) -> None:
     conn = _conn()
     try:
         conn.execute("DELETE FROM totp WHERE usuario_id = ?",
                      (usuario_id,))
+        # Mudar a postura de segurança revoga as outras sessões.
+        if token_sessao_atual:
+            conn.execute(
+                "DELETE FROM sessoes WHERE usuario_id = ? AND "
+                "token_hash != ?", (usuario_id, _hash(token_sessao_atual)))
         conn.execute("DELETE FROM codigos_recuperacao "
                      "WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM desafios_2fa WHERE usuario_id = ?",
@@ -549,7 +633,49 @@ def limpar_usuario(conn, usuario_id: int) -> None:
     tabelas = {r["name"] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
     for tabela in ("tokens_email", "totp", "codigos_recuperacao",
-                   "desafios_2fa"):
+                   "desafios_2fa", "falhas_2fa", "bloqueios_2fa",
+                   "reautenticacoes"):
         if tabela in tabelas:
             conn.execute(f"DELETE FROM {tabela} WHERE usuario_id = ?",
                          (usuario_id,))
+
+
+# -- reautenticação (conta só-Google, ação sensível) ------------------------
+ACOES_REAUTENTICACAO = ("excluir-conta", "2fa")
+
+
+def criar_reautenticacao(usuario_id: int, acao: str) -> str:
+    """Prova fresca (login Google repetido) válida 10 min, amarrada à
+    conta e à ação. Cookie httpOnly guarda o token; banco, só o hash."""
+    if acao not in ACOES_REAUTENTICACAO:
+        raise ValueError("ação de reautenticação inválida")
+    token = secrets.token_urlsafe(32)
+    conn = _conn()
+    try:
+        conn.execute(
+            "DELETE FROM reautenticacoes WHERE usuario_id = ? OR "
+            "expira_em <= ?", (usuario_id, int(time.time())))
+        conn.execute(
+            "INSERT INTO reautenticacoes (token_hash, usuario_id, acao, "
+            "expira_em) VALUES (?, ?, ?, ?)",
+            (_hash(token), usuario_id, acao,
+             int(time.time()) + TTL_REAUTENTICACAO))
+        conn.commit()
+        return token
+    finally:
+        conn.close()
+
+
+def reautenticacao_valida(token: str | None, usuario_id: int,
+                          acao: str) -> bool:
+    if not token:
+        return False
+    conn = _conn()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM reautenticacoes WHERE token_hash = ? AND "
+            "usuario_id = ? AND acao = ? AND expira_em > ?",
+            (_hash(token), usuario_id, acao, int(time.time()))).fetchone()
+        return bool(row)
+    finally:
+        conn.close()

@@ -21,7 +21,6 @@ def cliente(tmp_path, monkeypatch):
     for chave in ENV:
         monkeypatch.delenv(chave, raising=False)
     monkeypatch.delenv("CARTAS_POCKET_BASE_URL", raising=False)
-    main._hits.clear()
     return TestClient(main.app, follow_redirects=False)
 
 
@@ -38,8 +37,9 @@ def mock_provedor(monkeypatch, claims):
                         lambda token, nonce: claims)
 
 
-def iniciar_e_callback(cliente):
-    r = cliente.get("/api/auth/google")
+def iniciar_e_callback(cliente, reauth=""):
+    r = cliente.get("/api/auth/google",
+                    params={"reauth": reauth} if reauth else None)
     assert r.status_code == 302
     assert r.headers["location"].startswith("https://accounts.google.com/")
     assert "code_challenge_method=S256" in r.headers["location"]
@@ -79,6 +79,8 @@ def test_conta_nova_social(google, monkeypatch):
 
 def test_vinculo_por_email_mesma_conta_e_colecao(google, monkeypatch):
     google.post("/api/cadastrar", headers=H,
+                json={"email": "miguel@exemplo.com", "senha": "senha-forte-123"})
+    google.post("/api/entrar", headers=H,
                 json={"email": "miguel@exemplo.com", "senha": "senha-forte-123"})
     google.put("/api/colecao/A1-001", json={"qtd": 2}, headers=H)
     google.post("/api/sair", json={}, headers=H)
@@ -126,10 +128,18 @@ def test_excluir_conta_social_apaga_vinculo(google, monkeypatch):
                                 "email_verified": True})
     iniciar_e_callback(google)
     google.put("/api/colecao/A1-001", json={"qtd": 1}, headers=H)
-    # conta sem senha reconfirma digitando o e-mail (sessão só não basta)
+    # sessão roubada + e-mail digitado NÃO apaga: exige reauth Google
     r = google.post("/api/excluir-conta", headers=H,
-                    json={"email": "", "senha": ""})
+                    json={"email": "social@exemplo.com", "senha": ""})
     assert r.status_code == 401
+    assert r.headers.get("x-reautenticacao") == "excluir-conta"
+    import time as _time
+    mock_provedor(monkeypatch, {
+        "sub": "g-5", "email": "social@exemplo.com",
+        "email_verified": True, "auth_time": int(_time.time())})
+    r = iniciar_e_callback(google, reauth="excluir-conta")
+    assert r.status_code == 302
+    assert "reautenticado=excluir-conta" in r.headers["location"]
     r = google.post("/api/excluir-conta", headers=H,
                     json={"email": "social@exemplo.com", "senha": ""})
     assert r.status_code == 200
