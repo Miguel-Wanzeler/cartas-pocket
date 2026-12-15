@@ -1,9 +1,49 @@
 "use strict";
-try {
-  const t = new URLSearchParams(location.search).get("tema")
-    || localStorage.getItem("cp-tema");
-  if (t) document.documentElement.dataset.tema = t;
-} catch {}
+/* Tema visual mora em /js/tema.js (head, antes de pintar, persiste). */
+/* Tema: a conta manda. Premium com tema salvo -> cache local +
+   aplica (vale em outro dispositivo). Sem Premium -> limpa o cache
+   (escolha continua guardada na conta pra renovação) e o padrão
+   volta, salvo pré-visualização ativa nesta sessão. */
+function sincronizarTema(eu) {
+  try {
+    const preview = sessionStorage.getItem("cp-tema-preview");
+    if (eu && eu.premium && eu.tema && eu.tema !== "floresta") {
+      localStorage.setItem("cp-tema", eu.tema);
+      if (!preview) document.documentElement.dataset.tema = eu.tema;
+    } else {
+      localStorage.removeItem("cp-tema");
+      if (!preview) delete document.documentElement.dataset.tema;
+    }
+    if (preview) mostrarAvisoPreview(preview, !!(eu && eu.premium));
+  } catch (e) {}
+}
+
+function mostrarAvisoPreview(tema, premium) {
+  if (document.getElementById("aviso-tema-preview")) return;
+  const caixa = document.createElement("div");
+  caixa.id = "aviso-tema-preview";
+  caixa.className = "aviso-tema-preview";
+  caixa.setAttribute("role", "status");
+  const texto = document.createElement("span");
+  texto.textContent = premium
+    ? `Pré-visualizando o tema ${tema}. Pra usar de verdade, escolhe ele nos Planos.`
+    : `Pré-visualizando o tema ${tema} — temas são Premium. `;
+  caixa.appendChild(texto);
+  const link = document.createElement("a");
+  link.href = "/planos.html";
+  link.textContent = premium ? "Escolher nos Planos" : "Ver planos";
+  caixa.appendChild(link);
+  const sair = document.createElement("button");
+  sair.type = "button";
+  sair.textContent = "Sair da pré-visualização";
+  sair.addEventListener("click", () => {
+    try { sessionStorage.removeItem("cp-tema-preview"); } catch (e) {}
+    location.href = location.pathname;
+  });
+  caixa.appendChild(sair);
+  document.body.appendChild(caixa);
+}
+
 /* Pokémon favorito (Premium): marca d'água de fundo em qualquer tema.
    Cache local pra aparecer já na abertura; /api/eu confirma depois. */
 function desenharFavorito(favorito) {
@@ -109,6 +149,7 @@ async function iniciarColecao() {
   try {
     const eu = await buscarJSON("/api/eu");
     _eu = eu;
+    sincronizarTema(eu);
     if (eu.premium && eu.favorito) {
       localStorage.setItem("cp-favorito", JSON.stringify(eu.favorito));
       desenharFavorito(eu.favorito);
