@@ -44,14 +44,17 @@ async function carregarEstatisticas() {
       <h3>Faltantes mais raras</h3>
       <ul>${faltantes || "<li>Nada faltando nas expansões que tu colecionas. 💀</li>"}</ul>
       <p><a class="botao-link" href="/api/premium/exportar.csv">Exportar coleção (CSV)</a></p>
-      <h3>Tema Premium</h3>
-      <p class="sub">Clareira: a mesma floresta, de dia.</p>
+      <h3>Temas Premium</h3>
+      <p class="sub">Clareira: a floresta de dia. Pokébola: vermelho, branco e preto, com Pokémon de fundo. E no <a href="/perfil.html">Perfil</a> tu escolhe teu Pokémon favorito de fundo.</p>
       <div class="acoes-conta">
         <button type="button" class="botao-secundario" id="tema-clareira">Usar Clareira</button>
+        <button type="button" class="botao-secundario" id="tema-pokebola">Usar Pokébola</button>
         <button type="button" class="botao-secundario" id="tema-floresta">Voltar pra Floresta</button>
       </div>`;
     document.getElementById("tema-clareira")
       .addEventListener("click", () => aplicarTema("clareira"));
+    document.getElementById("tema-pokebola")
+      .addEventListener("click", () => aplicarTema("pokebola"));
     document.getElementById("tema-floresta")
       .addEventListener("click", () => aplicarTema(null));
   } catch (erro) {
@@ -84,7 +87,7 @@ async function iniciar() {
           <li>Fichários compartilháveis ilimitados (grátis: 1)</li>
           <li>Selo Premium no perfil de trocas</li>
           <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
-          <li>Tema extra Clareira</li>
+          <li>Temas extras Clareira e Pokébola + Pokémon favorito de fundo e no perfil</li>
         </ul>
         ${dados.premium
           ? '<p class="sub">Premium ativo na tua conta. 💀</p>'

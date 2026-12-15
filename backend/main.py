@@ -466,7 +466,29 @@ def eu(request: Request):
             "premium_ate": usuario["premium_ate"] if usuario else None,
             "email_verificado": bool(usuario and
                                      usuario.get("email_verificado")),
-            "tem_2fa": bool(usuario and protecao.tem_2fa(usuario["id"]))}
+            "tem_2fa": bool(usuario and protecao.tem_2fa(usuario["id"])),
+            "favorito": ({"nome": usuario.get("favorito_nome"),
+                          "imagem": usuario.get("favorito_imagem")}
+                         if usuario and usuario.get("favorito_nome")
+                         else None)}
+
+
+class FavoritoPedido(BaseModel):
+    nome: str = Field(max_length=80)
+    imagem: str = Field(max_length=300)
+
+
+@app.put("/api/favorito")
+def definir_favorito(request: Request, dados: FavoritoPedido):
+    """Pokémon favorito de fundo/perfil — recurso Premium."""
+    usuario = _exigir_premium(request)
+    nome = dados.nome.strip()
+    imagem = dados.imagem.strip()
+    if not nome or not imagem.startswith("https://assets.tcgdex.net/"):
+        raise HTTPException(status_code=422,
+                            detail="Escolhe um Pokémon da busca.")
+    contas.definir_favorito(usuario["id"], nome, imagem)
+    return {"ok": True, "favorito": {"nome": nome, "imagem": imagem}}
 
 
 @app.post("/api/excluir-conta")

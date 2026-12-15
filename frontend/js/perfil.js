@@ -179,6 +179,7 @@ async function iniciar() {
       </section>`;
 
     conteudo.innerHTML = `
+      ${secaoFavoritoHTML(eu)}
       ${secaoFisicasHTML(valorFisico)}
       <section class="painel painel-pontos">
         <p class="secao-rotulo"><span class="chip">Pocket · pontuação</span></p>
@@ -214,6 +215,7 @@ async function iniciar() {
       location.href = "/";
     });
     if (eu.logado) carregarSeguranca(eu).catch(() => {});
+    ligarFavorito(eu);
     const excluir = document.getElementById("btn-excluir");
     if (excluir) excluir.addEventListener("click", async () => {
       const erro = document.getElementById("erro");
@@ -358,4 +360,76 @@ async function carregarSeguranca(eu) {
         carregarSeguranca(eu).catch(() => {});
       } catch (e) { erro(e.message); }
     });
+}
+
+
+function secaoFavoritoHTML(eu) {
+  if (!eu.premium) {
+    return `<section class="painel">
+      <p class="secao-rotulo"><span class="chip">Premium</span></p>
+      <h2>🔒 Pokémon favorito de fundo</h2>
+      <p class="sub">No Premium, tu escolhe teu Pokémon favorito e ele aparece de fundo no app inteiro e aqui no perfil, em qualquer tema.</p>
+      <div class="acoes-conta"><a class="botao-principal botao-link-grande" href="/planos.html">Desbloquear no Premium</a></div>
+    </section>`;
+  }
+  const fav = eu.favorito;
+  return `<section class="painel">
+    <p class="secao-rotulo"><span class="chip pessego">Premium</span></p>
+    <h2>Pokémon favorito</h2>
+    ${fav ? `<div class="favorito-perfil"><img src="${escapar(fav.imagem)}" alt="Carta do ${escapar(fav.nome)}">
+      <div><strong>${escapar(fav.nome)}</strong>
+      <p class="sub">Aparecendo de fundo no app e no teu perfil. Busca outro pra trocar.</p></div></div>`
+      : '<p class="sub">Busca teu Pokémon favorito: ele vira fundo do app inteiro e aparece aqui no perfil.</p>'}
+    <div class="ferramentas">
+      <input id="favorito-busca" type="search" placeholder="Buscar Pokémon… ex.: Charizard" autocomplete="off">
+    </div>
+    <div class="resultados-favorito" id="favorito-resultados"></div>
+    <p class="erro" id="favorito-erro" hidden></p>
+  </section>`;
+}
+
+function ligarFavorito(eu) {
+  const input = document.getElementById("favorito-busca");
+  if (!input || !eu.premium) return;
+  const alvo = document.getElementById("favorito-resultados");
+  const erro = document.getElementById("favorito-erro");
+  let timer;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { alvo.innerHTML = ""; return; }
+    timer = setTimeout(async () => {
+      try {
+        const dados = await buscarJSON(
+          "/api/fisicas/buscar?q=" + encodeURIComponent(q) + "&limite=24");
+        const vistos = new Set();
+        const cartas = (dados.resultados || []).filter((c) => {
+          if (!c.imagem || vistos.has(c.nome)) return false;
+          vistos.add(c.nome); return true;
+        }).slice(0, 12);
+        alvo.innerHTML = cartas.map((c) => `
+          <button type="button" data-nome="${escapar(c.nome)}" data-imagem="${escapar(c.imagem)}">
+            <img loading="lazy" src="${escapar(c.imagem_pequena || c.imagem)}" alt="">
+            ${escapar(c.nome)}
+          </button>`).join("") ||
+          '<p class="sub">Nenhum Pokémon com imagem nessa busca.</p>';
+        alvo.querySelectorAll("button").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            erro.hidden = true;
+            try {
+              const r = await enviarJSON("/api/favorito", "PUT",
+                { nome: btn.dataset.nome, imagem: btn.dataset.imagem });
+              localStorage.setItem("cp-favorito", JSON.stringify(r.favorito));
+              desenharFavorito(r.favorito);
+              location.reload();
+            } catch (e) {
+              erro.textContent = e.message; erro.hidden = false;
+            }
+          });
+        });
+      } catch (e) {
+        erro.textContent = e.message; erro.hidden = false;
+      }
+    }, 350);
+  });
 }

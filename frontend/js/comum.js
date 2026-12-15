@@ -1,5 +1,22 @@
 "use strict";
-try { const t = localStorage.getItem("cp-tema"); if (t) document.documentElement.dataset.tema = t; } catch {}
+try {
+  const t = new URLSearchParams(location.search).get("tema")
+    || localStorage.getItem("cp-tema");
+  if (t) document.documentElement.dataset.tema = t;
+} catch {}
+/* Pokémon favorito (Premium): marca d'água de fundo em qualquer tema.
+   Cache local pra aparecer já na abertura; /api/eu confirma depois. */
+function desenharFavorito(favorito) {
+  document.querySelectorAll(".favorito-fundo").forEach((e) => e.remove());
+  if (!favorito || !favorito.imagem) return;
+  const img = document.createElement("img");
+  img.className = "favorito-fundo";
+  img.src = favorito.imagem;
+  img.alt = "";
+  img.setAttribute("aria-hidden", "true");
+  document.body.appendChild(img);
+}
+try { desenharFavorito(JSON.parse(localStorage.getItem("cp-favorito") || "null")); } catch {}
 /* Cartas Pocket — utilidades compartilhadas.
    Coleção: logado, mora na nuvem (conta); deslogado, no localStorage.
    No primeiro login a coleção local é mesclada na conta sem perder nada
@@ -92,6 +109,13 @@ async function iniciarColecao() {
   try {
     const eu = await buscarJSON("/api/eu");
     _eu = eu;
+    if (eu.premium && eu.favorito) {
+      localStorage.setItem("cp-favorito", JSON.stringify(eu.favorito));
+      desenharFavorito(eu.favorito);
+    } else {
+      localStorage.removeItem("cp-favorito");
+      desenharFavorito(null);
+    }
     if (eu.logado) {
       _usuario = eu.email;
       const local = lerLocal();

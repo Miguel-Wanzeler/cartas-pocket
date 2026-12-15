@@ -128,6 +128,10 @@ def _preparar(conn: sqlite3.Connection) -> None:
     if not any(c["name"] == "email_verificado_em" for c in colunas):
         conn.execute("ALTER TABLE usuarios ADD COLUMN "
                      "email_verificado_em INTEGER")
+    # Pokémon favorito (Premium): nome + imagem da carta escolhida.
+    for coluna in ("favorito_nome", "favorito_imagem"):
+        if not any(c["name"] == coluna for c in colunas):
+            conn.execute(f"ALTER TABLE usuarios ADD COLUMN {coluna} TEXT")
     # Sessões por dispositivo (criação/último uso/agente truncado).
     colunas_s = {c["name"] for c in
                  conn.execute("PRAGMA table_info(sessoes)").fetchall()}
@@ -223,7 +227,8 @@ def usuario_da_sessao(token: str | None) -> dict | None:
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         row = conn.execute(
             "SELECT u.id, u.email, u.senha_hash IS NOT NULL AS tem_senha, "
-            "u.premium_ate, u.email_verificado_em, s.ultimo_uso_em "
+            "u.premium_ate, u.email_verificado_em, u.favorito_nome, " 
+            "u.favorito_imagem, s.ultimo_uso_em "
             "FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id "
             "WHERE s.token_hash = ? AND s.expira_em > ?",
             (token_hash, agora),
@@ -528,5 +533,17 @@ def vincular_ou_criar_social(provedor: str, sub: str, email: str) -> int:
             (int(time.time()), usuario_id))
         conn.commit()
         return usuario_id
+    finally:
+        conn.close()
+
+
+def definir_favorito(usuario_id: int, nome: str | None,
+                     imagem: str | None) -> None:
+    conn = conectar()
+    try:
+        conn.execute(
+            "UPDATE usuarios SET favorito_nome = ?, favorito_imagem = ? "
+            "WHERE id = ?", (nome, imagem, usuario_id))
+        conn.commit()
     finally:
         conn.close()
