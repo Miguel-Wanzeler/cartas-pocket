@@ -46,14 +46,25 @@ _POCKET_RE = re.compile(r"^([A-Z]\d[a-z]?|P-A)$")
 
 # Verificado em produção em 2026-12-15 (relatório de imagens): a fonte
 # declara cartas mas retorna zero (vazias) ou retorna cartas sem
-# nenhuma arte publicada (sem_arte). Lista esconde as vazias e rotula
-# as sem arte; a página da expansão continua acessível e o aviso lá é
+# nenhuma arte publicada (sem_arte). A lista principal esconde as
+# vazias e as sem arte (com nota de quantas ficaram fora; a busca
+# continua achando as cartas); a página da expansão continua
+# acessível direto e o aviso lá é
 # calculado das cartas reais. Rever na revisão semanal: quando a
 # TCGdex publicar, tirar daqui.
 _EXPANSOES_VAZIAS_FONTE = {"wp", "jumbo", "sp", "rc"}
 _EXPANSOES_SEM_ARTE_FONTE = {
     "swsh4.5sv", "mep", "sm7.5", "swsh12.5gg", "mfb",
     "swsh9tg", "swsh10tg", "swsh11tg", "swsh12tg", "30th-c",
+    # Trainer kits: conferidos um a um em 2026-12-15 (pt+en
+    # mesclados) — os 20 retornam cartas e nenhuma imagem, ex.
+    # tk-xy-su 30/30 sem arte. Sem fallback de idioma que resolva:
+    # a arte simplesmente não foi publicada na TCGdex.
+    "tk-ex-latio", "tk-ex-latia", "tk-ex-p", "tk-ex-m",
+    "tk-dp-m", "tk-dp-l", "tk-hs-r", "tk-hs-g",
+    "tk-bw-e", "tk-bw-z", "tk-xy-sy", "tk-xy-n",
+    "tk-xy-w", "tk-xy-b", "tk-xy-latia", "tk-xy-latio",
+    "tk-xy-p", "tk-xy-su", "tk-sm-l", "tk-sm-r",
 }
 
 

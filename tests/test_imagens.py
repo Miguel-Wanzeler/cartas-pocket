@@ -25,6 +25,8 @@ def test_expansoes_vazias_e_sem_arte_rotuladas(tmp_path):
                  "cardCount": {"total": 160, "official": 160}},
                 {"id": "mep", "name": "MEP Black Star Promos",
                  "cardCount": {"total": 119, "official": 119}},
+                {"id": "tk-xy-su", "name": "XY trainer Kit (Suicune)",
+                 "cardCount": {"total": 30, "official": 30}},
                 {"id": "sv03.5", "name": "151",
                  "cardCount": {"total": 207, "official": 165}},
             ])
@@ -34,7 +36,8 @@ def test_expansoes_vazias_e_sem_arte_rotuladas(tmp_path):
         dir_cache=tmp_path, transporte=httpx.MockTransport(handler))
     expansoes, _ = cliente.expansoes()
     arte = {e["id"]: e["arte"] for e in expansoes}
-    assert arte == {"jumbo": "vazia", "mep": "sem_arte", "sv03.5": None}
+    assert arte == {"jumbo": "vazia", "mep": "sem_arte",
+                    "tk-xy-su": "sem_arte", "sv03.5": None}
 
 
 def test_expansao_fisica_sem_imagem_aviso_honesto(tmp_path):
@@ -76,6 +79,11 @@ def test_frontend_fallback_idioma_e_placeholder_completo():
     # Pokédex usa o mesmo placeholder das grades.
     assert "imagemCartaHTML({ nome: e.nome" in ferramentas
     fisicas_js = _js("fisicas.js")
-    assert 'e.arte !== "vazia"' in fisicas_js
-    assert "Arte ainda não publicada na fonte." in fisicas_js
+    # Lista principal esconde vazia e 100% sem arte, com nota honesta;
+    # página direta mantém o aviso calculado das cartas reais.
+    assert 'e.arte !== "vazia" && e.arte !== "sem_arte"' in fisicas_js
+    assert "sem arte publicada na fonte" in fisicas_js
     assert "aviso_dados" in _js("fisica-expansao.js")
+    # Sitemap também não anuncia expansão sem arte.
+    main_py = (RAIZ / "backend" / "main.py").read_text(encoding="utf-8")
+    assert 'exp.get("arte") not in ("vazia", "sem_arte")' in main_py

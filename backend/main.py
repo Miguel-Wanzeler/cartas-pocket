@@ -2150,7 +2150,7 @@ def sitemap(request: Request):
         pass
     try:
         for exp in cliente_fisicas.expansoes()[0]:
-            if exp.get("id") and exp.get("arte") != "vazia":
+            if exp.get("id") and exp.get("arte") not in ("vazia", "sem_arte"):
                 caminhos.append("/fisica-expansao.html?id=" + quote(str(exp["id"])))
     except Exception:
         pass
