@@ -51,3 +51,13 @@ def test_tema_pokebola_no_css_e_planos():
     assert "tema-pokebola" in planos
     comum = open("frontend/js/comum.js").read()
     assert '"tema"' in comum and "desenharFavorito" in comum
+
+def test_tema_energia_no_css_e_planos():
+    # Energia morava só numa branch: ?tema=energia caía no verde padrão
+    css = open("frontend/css/style.css").read()
+    assert 'data-tema="energia"' in css
+    assert css.count("assets.tcgdex.net") >= 6  # artes nos dois temas
+    planos = open("frontend/js/planos.js").read()
+    assert "tema-energia" in planos
+    # header Pokébola legível: nada de "Pocket" preto sobre vermelho
+    assert 'header .logo span{color:#17181c}' not in css

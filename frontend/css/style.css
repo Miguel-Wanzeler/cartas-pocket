@@ -11,7 +11,8 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{
-  margin:0;color:var(--texto);line-height:1.5;padding-bottom:112px;
+  margin:0;color:var(--texto);line-height:1.5;
+  padding-bottom:calc(148px + env(safe-area-inset-bottom,0px));
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   background:
     radial-gradient(1100px 620px at 85% -10%,rgba(90,130,92,.5),transparent 62%),
@@ -58,9 +59,10 @@ a{color:var(--claro1)}
   position:relative;overflow:hidden;
 }
 .hero::before,.expansao::before,.painel::before,.cartao-login::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(118deg,rgba(255,255,255,.13) 0%,transparent 34%);
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:linear-gradient(118deg,rgba(255,255,255,.05) 0%,transparent 26%);
 }
+.hero>*,.expansao>*,.cartao-login>*{position:relative;z-index:1}
 .aviso{background:rgba(220,232,198,.16);border:1px solid var(--borda-forte);color:var(--texto);border-radius:20px;padding:.8rem 1.05rem;margin:.9rem 0;font-weight:600;backdrop-filter:blur(12px)}
 .erro{background:rgba(120,44,36,.4);border:1px solid rgba(229,138,125,.55);color:#fbe9e4;border-radius:20px;padding:.85rem 1.05rem;margin:.9rem 0;font-weight:600;backdrop-filter:blur(12px)}
 .hero{padding:28px 26px;margin:16px 0 22px;border-radius:32px}
@@ -112,7 +114,8 @@ footer{color:var(--suave);font-size:.83rem;padding:1rem 22px;max-width:780px;mar
 footer a{color:var(--secundario)}
 /* navegação inferior flutuante de vidro */
 .barra-app{
-  position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:20;
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;
   width:min(520px,calc(100% - 32px));border-radius:99px;padding:7px;
   background:rgba(18,46,32,.62);border:1px solid var(--borda-forte);
   box-shadow:0 20px 46px rgba(2,10,5,.6);
@@ -339,7 +342,7 @@ a,button,input,select{transition:transform .16s ease,border-color .16s ease,back
 .resultado-proposta small{display:block;color:var(--secundario)}
 .painel-valor .numero-grande{font-size:2.7rem}
 /* barra inferior agora tem 6 itens: aperta sem quebrar no mobile */
-.barra-app{width:min(560px,calc(100% - 20px))}
+.barra-app{width:min(560px,calc(100% - 12px));padding:6px 4px}
 .barra-app a{padding:.5rem .45rem;font-size:.74rem;flex:1}
 @media(min-width:700px){
   .grade-atalhos{grid-template-columns:1fr 1fr}
@@ -376,7 +379,9 @@ a,button,input,select{transition:transform .16s ease,border-color .16s ease,back
 @media print{.barra-app,header .nav-topo,.acoes-conta{display:none}}
 .barra-app{overflow-x:auto;scrollbar-width:none}
 .barra-app::-webkit-scrollbar{display:none}
-.barra-app a{flex:0 0 auto}
+.barra-app a{flex:1 1 0;min-width:0;padding:.5rem 0;font-size:.52rem;letter-spacing:-.05em;white-space:nowrap;overflow:hidden}
+.barra-app a .icone{font-size:.98rem}
+@media(min-width:700px){.barra-app a{font-size:.8rem;padding:.55rem .5rem}}
 
 /* ---- Tema Pokébola: vermelho/branco/preto, círculo dividido genérico.
    Linguagem de cores, sem logo/marca oficial. Pokémon de fundo em
@@ -391,22 +396,30 @@ html[data-tema="pokebola"]{
 }
 html[data-tema="pokebola"] body{
   background:
-    linear-gradient(180deg,#c1271d 0,#e3352c 34%,#17181c 34.2%,#17181c 36%,#f4f4f6 36.2%,#dcdce2 100%);
+    linear-gradient(180deg,#b91f16 0,#e3352c 26%,#17181c 26.2%,#17181c 28.5%,#26272e 28.7%,#141519 100%);
   background-attachment:fixed;
 }
+/* artes grandes espiando das bordas, acima do fundo e abaixo do conteúdo;
+   cards translúcidos deixam a arte aparecer através do vidro */
 html[data-tema="pokebola"] body::before{
-  opacity:.16;filter:none;
+  opacity:.5;filter:none;z-index:0;
   background:
-    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -40px top 90px/210px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -50px bottom 120px/220px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right 6% bottom -60px/180px no-repeat;
+    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/250px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 46%/270px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/230px no-repeat;
 }
-html[data-tema="pokebola"] body::after{background:radial-gradient(120% 90% at 50% 42%,transparent 55%,rgba(0,0,0,.35) 100%)}
+html[data-tema="pokebola"] body::after{background:radial-gradient(120% 90% at 50% 42%,transparent 62%,rgba(0,0,0,.28) 100%)}
 html[data-tema="pokebola"] .hero,html[data-tema="pokebola"] .expansao,
 html[data-tema="pokebola"] .carta,html[data-tema="pokebola"] .painel,
 html[data-tema="pokebola"] .cartao-login,html[data-tema="pokebola"] .instalar{
-  background:linear-gradient(160deg,rgba(35,36,42,.92),rgba(20,20,24,.94));
+  background:linear-gradient(160deg,rgba(35,36,42,.84),rgba(20,20,24,.88));
 }
+html[data-tema="pokebola"] .hero::before,html[data-tema="pokebola"] .expansao::before,
+html[data-tema="pokebola"] .painel::before,html[data-tema="pokebola"] .cartao-login::before{
+  background:linear-gradient(118deg,rgba(255,255,255,.04) 0%,transparent 22%);
+}
+html[data-tema="pokebola"] header .logo{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+html[data-tema="pokebola"] header .logo span{color:#ffe9e6}
 html[data-tema="pokebola"] .botao-principal,html[data-tema="pokebola"] .instalar button,
 html[data-tema="pokebola"] .chip.pessego,html[data-tema="pokebola"] .barra-app a.ativo,
 html[data-tema="pokebola"] .nav-topo a.ativo{
@@ -427,7 +440,72 @@ html[data-tema="pokebola"] .barra-app{background:rgba(20,20,24,.88)}
 .resultados-favorito button{background:none;border:1px solid var(--borda);border-radius:18px;
   padding:8px;cursor:pointer;color:var(--texto);font:inherit;font-weight:700}
 .resultados-favorito img{width:100%;border-radius:12px}
-html[data-tema="pokebola"] header .logo span{color:#17181c}
 html[data-tema="pokebola"] .ferramentas input,html[data-tema="pokebola"] .ferramentas select,
 html[data-tema="pokebola"] .formulario-conta input{background:rgba(255,255,255,.1)}
 html[data-tema="pokebola"] a{color:#ffb3ab}
+html[data-tema="pokebola"] header .logo{color:#fff}
+
+/* ---- Tema Energia: marinho + amarelo elétrico + cores dos tipos,
+   artes de Pokémon de fundo espiando das bordas. ---- */
+html[data-tema="energia"]{
+  --floresta:#0a1a3a; --floresta2:#10254f; --fundo:#06122b;
+  --vidro:rgba(28,52,104,.5); --vidro-forte:rgba(22,44,92,.66);
+  --borda:rgba(255,213,79,.32); --borda-forte:rgba(255,213,79,.55);
+  --texto:#fffdf4; --secundario:#d7e2ff; --suave:#a9bce8;
+  --claro1:#ffd23f; --claro2:#ffb703; --tinta:#1a1400;
+  --vermelho:#ff8fa3; --raio:28px;
+  --sombra:0 18px 44px rgba(2,6,24,.55);
+  --serifada:"Arial Rounded MT Bold","Hiragino Maru Gothic ProN",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --tipo-fogo:#ff7a45; --tipo-agua:#4cc9f0; --tipo-planta:#7bd88a;
+  --tipo-eletrico:#ffd23f; --tipo-psiquico:#f72585;
+}
+html[data-tema="energia"] body{
+  background:
+    radial-gradient(1100px 620px at 85% -10%,rgba(255,210,63,.28),transparent 60%),
+    radial-gradient(900px 700px at -15% 22%,rgba(76,201,240,.30),transparent 60%),
+    radial-gradient(800px 600px at 70% 108%,rgba(247,37,133,.20),transparent 62%),
+    linear-gradient(165deg,var(--floresta2) 0%,var(--floresta) 46%,var(--fundo) 100%);
+  background-attachment:fixed;
+}
+html[data-tema="energia"] body::before{
+  opacity:.48;filter:none;z-index:0;
+  background:
+    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/250px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 46%/270px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/230px no-repeat;
+}
+html[data-tema="energia"] body::after{background:radial-gradient(120% 90% at 50% 42%,transparent 62%,rgba(2,6,24,.35) 100%)}
+html[data-tema="energia"] header .logo{color:#fffdf4}
+html[data-tema="energia"] header .logo span{color:var(--claro1)}
+html[data-tema="energia"] .hero,html[data-tema="energia"] .expansao,
+html[data-tema="energia"] .carta,html[data-tema="energia"] .painel,
+html[data-tema="energia"] .cartao-login,html[data-tema="energia"] .instalar{
+  background:linear-gradient(150deg,rgba(44,78,150,.5),rgba(28,52,104,.55) 46%,rgba(10,26,58,.62));
+}
+html[data-tema="energia"] .hero::before,html[data-tema="energia"] .expansao::before,
+html[data-tema="energia"] .painel::before,html[data-tema="energia"] .cartao-login::before{
+  background:linear-gradient(118deg,rgba(255,255,255,.04) 0%,transparent 22%);
+}
+html[data-tema="energia"] .chip{background:rgba(6,18,43,.6);color:var(--secundario)}
+html[data-tema="energia"] .chip.pessego{background:linear-gradient(120deg,var(--claro1),var(--claro2));color:var(--tinta)}
+html[data-tema="energia"] .grade-expansoes .expansao:nth-child(5n+1) .chip{border-color:var(--tipo-fogo);color:#ffc4a8}
+html[data-tema="energia"] .grade-expansoes .expansao:nth-child(5n+2) .chip{border-color:var(--tipo-agua);color:#bdeaff}
+html[data-tema="energia"] .grade-expansoes .expansao:nth-child(5n+3) .chip{border-color:var(--tipo-planta);color:#c9f2d2}
+html[data-tema="energia"] .grade-expansoes .expansao:nth-child(5n+4) .chip{border-color:var(--tipo-eletrico);color:#ffe9a3}
+html[data-tema="energia"] .grade-expansoes .expansao:nth-child(5n+5) .chip{border-color:var(--tipo-psiquico);color:#ffc2dd}
+html[data-tema="energia"] .barra{background:rgba(6,18,43,.6);border-color:rgba(255,213,79,.2)}
+html[data-tema="energia"] .barra>div{background:linear-gradient(90deg,var(--tipo-agua),var(--tipo-planta),var(--claro1))}
+html[data-tema="energia"] .carta img{background:rgba(255,253,244,.08)}
+html[data-tema="energia"] .carta.tenho{box-shadow:0 0 0 2px var(--claro1),var(--sombra)}
+html[data-tema="energia"] .qtd-btn{background:rgba(6,18,43,.6);color:var(--claro1)}
+html[data-tema="energia"] .botao-principal,html[data-tema="energia"] .instalar button{
+  background:linear-gradient(120deg,var(--claro1),var(--claro2));color:var(--tinta);
+  box-shadow:0 12px 28px rgba(255,183,3,.35)}
+html[data-tema="energia"] .barra-app{background:rgba(10,26,58,.85)}
+html[data-tema="energia"] .barra-app a.ativo{background:linear-gradient(120deg,var(--claro1),var(--claro2));color:var(--tinta)}
+html[data-tema="energia"] .ferramentas input,html[data-tema="energia"] .ferramentas select,
+html[data-tema="energia"] .formulario-conta input{background:rgba(10,26,58,.6)}
+@media(min-width:1024px){
+  html[data-tema="energia"] header,html[data-tema="energia"] .ferramentas{background:rgba(10,26,58,.8)}
+  html[data-tema="energia"] .nav-topo a.ativo{background:linear-gradient(120deg,var(--claro1),var(--claro2));color:var(--tinta)}
+}

@@ -45,14 +45,17 @@ async function carregarEstatisticas() {
       <ul>${faltantes || "<li>Nada faltando nas expansões que tu colecionas. 💀</li>"}</ul>
       <p><a class="botao-link" href="/api/premium/exportar.csv">Exportar coleção (CSV)</a></p>
       <h3>Temas Premium</h3>
-      <p class="sub">Clareira: a floresta de dia. Pokébola: vermelho, branco e preto, com Pokémon de fundo. E no <a href="/perfil.html">Perfil</a> tu escolhe teu Pokémon favorito de fundo.</p>
+      <p class="sub">Clareira: a floresta de dia. Energia: marinho com amarelo elétrico e Pokémon de fundo. Pokébola: vermelho, branco e preto, com Pokémon de fundo. E no <a href="/perfil.html">Perfil</a> tu escolhe teu Pokémon favorito de fundo.</p>
       <div class="acoes-conta">
         <button type="button" class="botao-secundario" id="tema-clareira">Usar Clareira</button>
+        <button type="button" class="botao-secundario" id="tema-energia">Usar Energia</button>
         <button type="button" class="botao-secundario" id="tema-pokebola">Usar Pokébola</button>
         <button type="button" class="botao-secundario" id="tema-floresta">Voltar pra Floresta</button>
       </div>`;
     document.getElementById("tema-clareira")
       .addEventListener("click", () => aplicarTema("clareira"));
+    document.getElementById("tema-energia")
+      .addEventListener("click", () => aplicarTema("energia"));
     document.getElementById("tema-pokebola")
       .addEventListener("click", () => aplicarTema("pokebola"));
     document.getElementById("tema-floresta")
