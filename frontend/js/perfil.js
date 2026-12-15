@@ -119,6 +119,10 @@ async function iniciar() {
           <button type="button" class="botao-secundario" id="btn-sair-tudo">Sair de todos os aparelhos</button>
         </div>
       </section>
+      <section class="painel formulario-conta" id="seguranca">
+        <h2>Segurança da conta</h2>
+        <div id="seguranca-conteudo"><p class="sub">Carregando…</p></div>
+      </section>
       <section class="painel formulario-conta" id="excluir">
         <h2>Excluir minha conta</h2>
         <p class="sub">Apaga conta, sessões, vínculos sociais e coleção da nuvem, sem volta.${eu.tem_senha ? " Confirma com a tua senha." : " Confirma digitando o e-mail da conta."}</p>
@@ -209,6 +213,7 @@ async function iniciar() {
       await enviarJSON("/api/sair-de-tudo", "POST", {}).catch(() => {});
       location.href = "/";
     });
+    if (eu.logado) carregarSeguranca(eu).catch(() => {});
     const excluir = document.getElementById("btn-excluir");
     if (excluir) excluir.addEventListener("click", async () => {
       const erro = document.getElementById("erro");
@@ -231,3 +236,126 @@ async function iniciar() {
 }
 
 iniciar();
+
+/* Segurança: e-mail confirmado, 2FA TOTP, sessões/dispositivos e
+   exportação completa. Tudo via API; segredo/códigos só aparecem
+   uma vez, na tela, e nunca vão para localStorage. */
+async function carregarSeguranca(eu) {
+  const alvo = document.getElementById("seguranca-conteudo");
+  if (!alvo) return;
+  const dados = await buscarJSON("/api/conta/seguranca");
+  const sessoes = (dados.sessoes || []).map((sessao) => `
+    <div class="linha-expansao">
+      <span>${sessao.atual ? "<strong>Este aparelho</strong>" : "Outro aparelho"}
+        <span class="sub">${escapar(sessao.agente || "navegador desconhecido")}</span><br>
+        <span class="sub">último uso: ${sessao.ultimo_uso_em
+          ? escapar(formatarData(sessao.ultimo_uso_em)) : "—"}</span></span>
+      ${sessao.atual ? "" : `<button type="button" class="botao-secundario"
+        data-revogar="${escapar(sessao.id)}">Revogar</button>`}
+    </div>`).join("");
+  alvo.innerHTML = `
+    <p>E-mail: <strong>${escapar(dados.email)}</strong> —
+      ${dados.email_verificado ? "confirmado ✅"
+        : dados.email_configurado
+          ? 'não confirmado <button type="button" class="botao-secundario" id="btn-reenviar">Reenviar confirmação</button>'
+          : "confirmação por e-mail em breve (envio ainda não configurado)"}</p>
+    <p>Verificação em duas etapas (2FA): <strong>${dados.tem_2fa ? "ativa ✅" : "desativada"}</strong></p>
+    <label>${dados.tem_2fa ? "Senha + código para desativar" : "Senha para ativar o 2FA"}
+      <input type="password" id="seg-senha" autocomplete="current-password"
+        ${eu.tem_senha ? "" : "disabled placeholder='conta só com Google'"}>
+    </label>
+    <label>Código do autenticador
+      <input type="text" id="seg-codigo" inputmode="numeric"
+        autocomplete="one-time-code" maxlength="20">
+    </label>
+    <div class="acoes-conta">
+      ${dados.tem_2fa
+        ? '<button type="button" class="botao-secundario" id="btn-2fa-desativar">Desativar 2FA</button>'
+        : '<button type="button" class="botao-secundario" id="btn-2fa-iniciar">Ativar 2FA</button>'}
+      <a class="botao-secundario botao-link-grande" href="/api/conta/exportar.json">Exportar meus dados (JSON)</a>
+    </div>
+    <div id="seg-2fa-detalhe"></div>
+    <p class="erro" id="seg-erro" hidden></p>
+    <p class="aviso" id="seg-aviso" hidden></p>
+    <h3>Aparelhos logados (${(dados.sessoes || []).length})</h3>
+    ${sessoes || '<p class="sub">Nenhuma sessão ativa.</p>'}
+    <div class="acoes-conta">
+      <button type="button" class="botao-secundario" id="btn-revogar-outras">Revogar os outros aparelhos</button>
+    </div>`;
+  const erro = (msg) => {
+    const el = document.getElementById("seg-erro");
+    el.textContent = msg || ""; el.hidden = !msg;
+  };
+  const aviso = (msg) => {
+    const el = document.getElementById("seg-aviso");
+    el.textContent = msg || ""; el.hidden = !msg;
+  };
+  const senha = () => document.getElementById("seg-senha").value;
+  const codigo = () => document.getElementById("seg-codigo").value.trim();
+  const reenviar = document.getElementById("btn-reenviar");
+  if (reenviar) reenviar.addEventListener("click", async () => {
+    erro("");
+    try {
+      const r = await enviarJSON("/api/reenviar-confirmacao", "POST", {});
+      aviso(r.detail || "E-mail enviado.");
+    } catch (e) { erro(e.message); }
+  });
+  const iniciar = document.getElementById("btn-2fa-iniciar");
+  if (iniciar) iniciar.addEventListener("click", async () => {
+    erro("");
+    try {
+      const r = await enviarJSON("/api/2fa/iniciar", "POST",
+        { senha: senha(), codigo: "" });
+      document.getElementById("seg-2fa-detalhe").innerHTML = `
+        <p class="sub">Adiciona esta chave no teu aplicativo autenticador
+          (Google Authenticator, Authy…), depois digita o código de
+          6 dígitos aqui em cima e confirma:</p>
+        <p><code>${escapar(r.segredo)}</code></p>
+        <p class="sub">Link para o app: <code>${escapar(r.otpauth)}</code></p>
+        <div class="acoes-conta">
+          <button type="button" class="botao-principal" id="btn-2fa-confirmar">Confirmar código e ativar</button>
+        </div>`;
+      document.getElementById("btn-2fa-confirmar")
+        .addEventListener("click", async () => {
+          erro("");
+          try {
+            const conf = await enviarJSON("/api/2fa/confirmar", "POST",
+              { codigo: codigo(), senha: "" });
+            document.getElementById("seg-2fa-detalhe").innerHTML = `
+              <p><strong>2FA ativo! 💀</strong> ${escapar(conf.aviso || "")}</p>
+              <p>${conf.codigos_recuperacao.map((c) =>
+                `<code>${escapar(c)}</code>`).join("<br>")}</p>`;
+            aviso("Guarda os códigos de recuperação antes de sair desta tela.");
+          } catch (e) { erro(e.message); }
+        });
+    } catch (e) { erro(e.message); }
+  });
+  const desativar = document.getElementById("btn-2fa-desativar");
+  if (desativar) desativar.addEventListener("click", async () => {
+    erro("");
+    try {
+      await enviarJSON("/api/2fa/desativar", "POST",
+        { senha: senha(), codigo: codigo() });
+      aviso("2FA desativado.");
+      carregarSeguranca(eu).catch(() => {});
+    } catch (e) { erro(e.message); }
+  });
+  for (const botao of alvo.querySelectorAll("[data-revogar]")) {
+    botao.addEventListener("click", async () => {
+      erro("");
+      try {
+        await enviarJSON("/api/sessoes/" +
+          encodeURIComponent(botao.dataset.revogar), "DELETE");
+        carregarSeguranca(eu).catch(() => {});
+      } catch (e) { erro(e.message); }
+    });
+  }
+  document.getElementById("btn-revogar-outras")
+    .addEventListener("click", async () => {
+      erro("");
+      try {
+        await enviarJSON("/api/sessoes/revogar-outras", "POST", {});
+        carregarSeguranca(eu).catch(() => {});
+      } catch (e) { erro(e.message); }
+    });
+}

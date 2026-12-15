@@ -28,13 +28,15 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from backend import contas, fisicas, icones, pagamentos, social, trocas
+from backend import (contas, correio, fisicas, icones, pagamentos,
+                     protecao_conta as protecao, social, trocas)
 from backend.tcgdex import ClienteTCGdex, TCGdexIndisponivel, id_valido
 
 RAIZ = Path(__file__).resolve().parent.parent
 FRONTEND = RAIZ / "frontend"
 COOKIE_SESSAO = "cp_sessao"
 COOKIE_OAUTH = "cp_oauth"  # state/nonce/verifier, 10 min, httpOnly
+COOKIE_DESAFIO = "cp_desafio_2fa"  # desafio 2FA do login, 5 min
 # Cookie Secure: CARTAS_POCKET_HTTPS=1 ou ambiente Railway (HTTPS no edge)
 # ligam automaticamente — não depende de lembrar da env manual em produção.
 HTTPS = (os.environ.get("CARTAS_POCKET_HTTPS") == "1"
@@ -71,6 +73,26 @@ LIMITES = {
     "DELETE /api/trocas/*": (30, 300),
     "POST /api/trocas/*/proposta": (30, 300),
     "POST /api/trocas/propostas/*/responder": (30, 300),
+    # Conta/2FA/e-mail: restritos como login.
+    "/api/esqueci-senha": (5, 300),
+    "/api/redefinir-senha": (10, 300),
+    "/api/confirmar-email": (10, 300),
+    "/api/reenviar-confirmacao": (5, 300),
+    "/api/entrar/2fa": (10, 300),
+    "/api/2fa/iniciar": (5, 300),
+    "/api/2fa/confirmar": (10, 300),
+    "/api/2fa/desativar": (5, 300),
+    "DELETE /api/sessoes/*": (20, 300),
+    "/api/conta/exportar.json": (10, 300),
+    # Ferramentas caras (enriquecem muitas cartas / batem na TCGdex).
+    "/api/trocas/analisar": (20, 60),
+    "/api/fisicas/deck": (10, 60),
+    "/api/fisicas/historico": (20, 60),
+    "/api/fisicas/pokedex": (20, 60),
+    "/api/trocas/match": (30, 60),
+    "/api/ficharios/publico/*": (60, 60),
+    "POST /api/trocas/sacola": (20, 300),
+    "POST /api/ficharios": (10, 300),
 }
 LIMITE_GERAL = (180, 60)
 _hits: dict[str, deque] = defaultdict(deque)
@@ -93,12 +115,27 @@ def _limite_para(metodo: str, caminho: str) -> tuple[tuple[int, int], str]:
     return LIMITE_GERAL, "geral"
 
 
+def _ip_real(request: Request) -> str:
+    # No Railway, o edge sobrescreve X-Real-IP/X-Forwarded-For (cliente
+    # não forja pela borda pública) e a própria Railway recomenda
+    # X-Real-IP p/ rate limit. Fora do Railway, header é forjável:
+    # vale o IP do socket (uvicorn --proxy-headers só atrás de proxy
+    # confiável, ver Procfile/README).
+    if os.environ.get("RAILWAY_ENVIRONMENT") or \
+            os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
+        real = request.headers.get("x-real-ip", "").strip()
+        if real:
+            import ipaddress
+            try:
+                return str(ipaddress.ip_address(real))
+            except ValueError:
+                pass
+    return request.client.host if request.client else "?"
+
+
 def _rate_limit(request: Request) -> bool:
-    # request.client.host é o IP real do visitante: o Procfile roda uvicorn
-    # com --proxy-headers confiando no X-Forwarded-For do edge do Railway
-    # (única entrada). Sem isso, o limite seria global para todo mundo.
     (limite, janela), balde = _limite_para(request.method, request.url.path)
-    chave = f"{request.client.host if request.client else '?'}:{balde}"
+    chave = f"{_ip_real(request)}:{balde}"
     agora = time.monotonic()
     if len(_hits) > 10000:  # poda: chaves velhas não acumulam memória
         for velha in [k for k, f in _hits.items()
@@ -203,9 +240,18 @@ async def seguranca(request: Request, call_next):
             "detail": "Muitas tentativas. Espera um pouco e tenta de novo."})
     else:
         # Mutações exigem header próprio: junto do SameSite=Lax, barra CSRF.
+        # Defesa extra: Origin presente tem de ser o próprio host (ou
+        # origem permitida por env, ex.: app Capacitor futuro).
+        origem = request.headers.get("origin", "")
+        permitidas = {o.strip() for o in os.environ.get(
+            "CARTAS_POCKET_ORIGENS_PERMITIDAS", "").split(",") if o.strip()}
+        origem_ok = (not origem or origem in permitidas or
+                     origem.split("://", 1)[-1] ==
+                     request.headers.get("host", ""))
         if request.method in ("POST", "PUT", "DELETE") and \
                 request.url.path != "/api/premium/webhook" and \
-                request.headers.get("x-cartas-pocket") != "1":
+                (request.headers.get("x-cartas-pocket") != "1"
+                 or not origem_ok):
             resposta = JSONResponse(status_code=403, content={"detail": "Pedido inválido."})
         else:
             resposta = await call_next(request)
@@ -214,6 +260,7 @@ async def seguranca(request: Request, call_next):
         "style-src 'self'; script-src 'self'; connect-src 'self'; "
         "worker-src 'self'; manifest-src 'self'; object-src 'none'; "
         "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        + ("; upgrade-insecure-requests" if HTTPS else "")
     )
     resposta.headers["Permissions-Policy"] = \
         "camera=(self), microphone=(), geolocation=()"
@@ -223,6 +270,7 @@ async def seguranca(request: Request, call_next):
     resposta.headers["X-Content-Type-Options"] = "nosniff"
     resposta.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     resposta.headers["X-Frame-Options"] = "DENY"
+    resposta.headers["X-Permitted-Cross-Domain-Policies"] = "none"
     if request.url.path.startswith("/api/"):
         resposta.headers["Cache-Control"] = "no-store"
     return resposta
@@ -243,14 +291,72 @@ def _usuario(request: Request) -> dict:
     return usuario
 
 
-def _resposta_com_sessao(usuario_id: int, email: str) -> JSONResponse:
+def _agente(request: Request | None) -> str:
+    return request.headers.get("user-agent", "")[:160] if request else ""
+
+
+def _resposta_com_sessao(usuario_id: int, email: str,
+                         request: Request | None = None) -> JSONResponse:
     resposta = JSONResponse({"ok": True, "email": email})
     resposta.set_cookie(
-        COOKIE_SESSAO, contas.criar_sessao(usuario_id),
+        COOKIE_SESSAO, contas.criar_sessao(usuario_id, _agente(request)),
         max_age=contas.SESSAO_DIAS * 86400, httponly=True,
         samesite="lax", secure=HTTPS, path="/",
     )
     return resposta
+
+
+def _resposta_login(usuario_id: int, email: str,
+                    request: Request) -> JSONResponse:
+    """Senha/Google certos: com 2FA ativo, ainda NÃO cria sessão —
+    emite desafio curto em cookie httpOnly p/ o código."""
+    if protecao.tem_2fa(usuario_id):
+        resposta = JSONResponse(
+            {"ok": True, "email": email, "precisa_2fa": True})
+        resposta.set_cookie(
+            COOKIE_DESAFIO, protecao.criar_desafio(usuario_id),
+            max_age=protecao.TTL_DESAFIO_2FA, httponly=True,
+            samesite="lax", secure=HTTPS, path="/api/entrar")
+        return resposta
+    return _resposta_com_sessao(usuario_id, email, request)
+
+
+def _confirmar_senha(usuario: dict, senha: str) -> None:
+    """Reautenticação de ação sensível, com a mesma trava progressiva
+    do login (sessão roubada não vira oráculo de senha)."""
+    if _login_bloqueado(usuario["email"]):
+        raise HTTPException(
+            status_code=429,
+            detail="Muitas tentativas para essa conta. Espera alguns "
+                   "minutos e tenta de novo.")
+    if contas.autenticar(usuario["email"], senha) != usuario["id"]:
+        _registrar_falha_login(usuario["email"])
+        raise HTTPException(status_code=401, detail="Senha incorreta.")
+
+
+def _enviar_email_token(usuario_id: int, email: str, tipo: str) -> None:
+    """Confirmação/recuperação: só com provedor configurado por env;
+    sem ele, nada é enviado nem simulado. Falha é silenciosa."""
+    if not correio.configurado():
+        return
+    try:
+        token = protecao.emitir_token(usuario_id, tipo)
+    except protecao.ProtecaoInvalida:
+        return  # cooldown: já saiu um e-mail há pouco
+    if tipo == "confirmacao":
+        link = correio.link_token("confirmar", token)
+        assunto = "Confirma teu e-mail — Cartas Pocket"
+        texto = ("Oi! Confirma teu e-mail no Cartas Pocket abrindo "
+                 f"este link (vale 24h):\n{link}\n\n"
+                 "Se não foi tu, ignora esta mensagem.")
+    else:
+        link = correio.link_token("redefinir", token)
+        assunto = "Redefinir tua senha — Cartas Pocket"
+        texto = ("Oi! Para criar uma senha nova no Cartas Pocket, abre "
+                 f"este link (vale 1h, uso único):\n{link}\n\n"
+                 "Se não foi tu, ignora — tua senha continua a mesma.")
+    if link:
+        correio.enviar_async(email, assunto, texto)
 
 
 class Credenciais(BaseModel):
@@ -273,12 +379,15 @@ def saude():
 
 
 @app.post("/api/cadastrar")
-def cadastrar(dados: Credenciais):
+def cadastrar(dados: Credenciais, request: Request):
     email = dados.email.strip().lower()
     if not contas.email_valido(email):
         raise HTTPException(status_code=422, detail="E-mail inválido.")
-    if not contas.senha_valida(dados.senha):
-        raise HTTPException(status_code=422, detail="A senha precisa ter de 8 a 128 caracteres.")
+    if not protecao.senha_forte(dados.senha, email):
+        raise HTTPException(
+            status_code=422,
+            detail="A senha precisa ter de 10 a 128 caracteres e não "
+                   "pode ser uma senha comum nem o teu e-mail.")
     usuario_id = contas.criar_usuario(email, dados.senha)
     if usuario_id is None:
         # Genérico de propósito: não confirma se o e-mail já tem conta
@@ -287,11 +396,12 @@ def cadastrar(dados: Credenciais):
             status_code=409,
             detail="Não foi possível cadastrar com esses dados. "
                    "Se já tiver conta, tenta entrar.")
-    return _resposta_com_sessao(usuario_id, email)
+    _enviar_email_token(usuario_id, email, "confirmacao")
+    return _resposta_com_sessao(usuario_id, email, request)
 
 
 @app.post("/api/entrar")
-def entrar(dados: Credenciais):
+def entrar(dados: Credenciais, request: Request):
     email = dados.email.strip().lower()
     if _login_bloqueado(email):
         raise HTTPException(
@@ -304,7 +414,7 @@ def entrar(dados: Credenciais):
         # Mesma mensagem exista ou não a conta.
         raise HTTPException(status_code=401, detail="E-mail ou senha incorretos.")
     _limpar_falhas_login(email)
-    return _resposta_com_sessao(usuario_id, email)
+    return _resposta_login(usuario_id, email, request)
 
 
 class TrocarSenha(BaseModel):
@@ -319,14 +429,14 @@ def trocar_senha(dados: TrocarSenha, request: Request):
         raise HTTPException(
             status_code=422,
             detail="Conta só com Google não tem senha para trocar.")
-    if contas.autenticar(usuario["email"], dados.senha_atual) != usuario["id"]:
-        raise HTTPException(status_code=401, detail="Senha atual incorreta.")
-    if not contas.senha_valida(dados.nova_senha):
+    _confirmar_senha(usuario, dados.senha_atual)
+    if not protecao.senha_forte(dados.nova_senha, usuario["email"]):
         raise HTTPException(
             status_code=422,
-            detail="A nova senha precisa ter de 8 a 128 caracteres.")
+            detail="A nova senha precisa ter de 10 a 128 caracteres e "
+                   "não pode ser uma senha comum nem o teu e-mail.")
     contas.trocar_senha(usuario["id"], dados.nova_senha)  # revoga sessões
-    return _resposta_com_sessao(usuario["id"], usuario["email"])
+    return _resposta_com_sessao(usuario["id"], usuario["email"], request)
 
 
 @app.post("/api/sair-de-tudo")
@@ -353,15 +463,17 @@ def eu(request: Request):
             "email": usuario["email"] if usuario else None,
             "tem_senha": usuario["tem_senha"] if usuario else None,
             "premium": usuario["premium"] if usuario else False,
-            "premium_ate": usuario["premium_ate"] if usuario else None}
+            "premium_ate": usuario["premium_ate"] if usuario else None,
+            "email_verificado": bool(usuario and
+                                     usuario.get("email_verificado")),
+            "tem_2fa": bool(usuario and protecao.tem_2fa(usuario["id"]))}
 
 
 @app.post("/api/excluir-conta")
 def excluir_conta(request: Request, dados: Credenciais):
     usuario = _usuario(request)
     if usuario["tem_senha"]:
-        if contas.autenticar(usuario["email"], dados.senha) != usuario["id"]:
-            raise HTTPException(status_code=401, detail="Senha incorreta.")
+        _confirmar_senha(usuario, dados.senha)
     elif dados.email.strip().lower() != usuario["email"]:
         # Conta só-social: reconfirma digitando o e-mail da conta —
         # sessão roubada sozinha não apaga a conta num clique.
@@ -371,6 +483,210 @@ def excluir_conta(request: Request, dados: Credenciais):
     contas.excluir_usuario(usuario["id"])
     resposta = JSONResponse({"ok": True})
     resposta.delete_cookie(COOKIE_SESSAO, path="/")
+    return resposta
+
+
+
+# -- confirmação/recuperação de e-mail, 2FA e sessões -------------------
+class EmailPedido(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class TokenSenha(BaseModel):
+    token: str = Field(max_length=200)
+    nova_senha: str = Field(max_length=128)
+
+
+class TokenPedido(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class CodigoPedido(BaseModel):
+    codigo: str = Field(max_length=32)
+    senha: str = Field(default="", max_length=128)
+
+
+@app.get("/api/conta/status")
+def conta_status():
+    """O que a tela pode oferecer sem prometer o que não há."""
+    return {"email_configurado": correio.configurado()}
+
+
+@app.post("/api/esqueci-senha")
+def esqueci_senha(dados: EmailPedido):
+    # Resposta SEMPRE genérica: não revela se o e-mail tem conta, se
+    # é só-Google ou se o provedor está configurado.
+    email = dados.email.strip().lower()
+    if contas.email_valido(email):
+        usuario = protecao.usuario_por_email(email)
+        if usuario and usuario["tem_senha"]:
+            _enviar_email_token(usuario["id"], email, "redefinicao")
+    return {"ok": True,
+            "detail": "Se houver uma conta com esse e-mail, enviamos "
+                      "um link para criar uma senha nova."}
+
+
+@app.post("/api/redefinir-senha")
+def redefinir_senha(dados: TokenSenha):
+    if not protecao.senha_forte(dados.nova_senha):
+        raise HTTPException(
+            status_code=422,
+            detail="A nova senha precisa ter de 10 a 128 caracteres e "
+                   "não pode ser uma senha comum.")
+    if not protecao.redefinir_senha(dados.token, dados.nova_senha):
+        raise HTTPException(
+            status_code=422,
+            detail="Link inválido ou vencido. Pede um novo em "
+                   "\"Esqueci minha senha\".")
+    return {"ok": True}
+
+
+@app.post("/api/confirmar-email")
+def confirmar_email(dados: TokenPedido):
+    if not protecao.confirmar_email(dados.token):
+        raise HTTPException(
+            status_code=422,
+            detail="Link inválido ou vencido. Entra na conta e pede "
+                   "um novo e-mail de confirmação.")
+    return {"ok": True}
+
+
+@app.post("/api/reenviar-confirmacao")
+def reenviar_confirmacao(request: Request):
+    usuario = _usuario(request)
+    if usuario.get("email_verificado"):
+        return {"ok": True, "detail": "Teu e-mail já está confirmado."}
+    if not correio.configurado():
+        raise HTTPException(
+            status_code=503,
+            detail="Envio de e-mail ainda não configurado por aqui.")
+    try:
+        token = protecao.emitir_token(usuario["id"], "confirmacao")
+    except protecao.ProtecaoInvalida as erro:
+        raise HTTPException(status_code=429, detail=str(erro))
+    link = correio.link_token("confirmar", token)
+    correio.enviar_async(
+        usuario["email"], "Confirma teu e-mail — Cartas Pocket",
+        "Oi! Confirma teu e-mail no Cartas Pocket abrindo este link "
+        f"(vale 24h):\n{link}\n\nSe não foi tu, ignora esta mensagem.")
+    return {"ok": True, "detail": "E-mail de confirmação enviado."}
+
+
+@app.post("/api/entrar/2fa")
+def entrar_2fa(dados: CodigoPedido, request: Request):
+    usuario_id = protecao.responder_desafio(
+        request.cookies.get(COOKIE_DESAFIO) or "", dados.codigo)
+    if usuario_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Código inválido ou desafio vencido. Entra de novo "
+                   "e tenta o código atual do autenticador.")
+    usuario = protecao.usuario_por_email_por_id(usuario_id)
+    resposta = _resposta_com_sessao(usuario_id, usuario["email"], request)
+    resposta.delete_cookie(COOKIE_DESAFIO, path="/api/entrar")
+    return resposta
+
+
+@app.get("/api/conta/seguranca")
+def conta_seguranca(request: Request):
+    usuario = _usuario(request)
+    return {
+        "email": usuario["email"],
+        "email_verificado": bool(usuario.get("email_verificado")),
+        "email_configurado": correio.configurado(),
+        "tem_senha": usuario["tem_senha"],
+        "tem_2fa": protecao.tem_2fa(usuario["id"]),
+        "sessoes": protecao.listar_sessoes(
+            usuario["id"], request.cookies.get(COOKIE_SESSAO)),
+    }
+
+
+@app.post("/api/2fa/iniciar")
+def dois_fa_iniciar(dados: CodigoPedido, request: Request):
+    usuario = _usuario(request)
+    if usuario["tem_senha"]:
+        _confirmar_senha(usuario, dados.senha)
+    try:
+        return protecao.iniciar_2fa(usuario["id"], usuario["email"])
+    except protecao.ProtecaoIndisponivel as erro:
+        raise HTTPException(status_code=503, detail=str(erro))
+    except protecao.ProtecaoInvalida as erro:
+        raise HTTPException(status_code=409, detail=str(erro))
+
+
+@app.post("/api/2fa/confirmar")
+def dois_fa_confirmar(dados: CodigoPedido, request: Request):
+    usuario = _usuario(request)
+    try:
+        codigos = protecao.confirmar_2fa(usuario["id"], dados.codigo)
+    except protecao.ProtecaoInvalida as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+    return {"ok": True, "codigos_recuperacao": codigos,
+            "aviso": "Guarda os códigos de recuperação num lugar "
+                     "seguro: eles só aparecem agora e cada um vale "
+                     "uma vez."}
+
+
+@app.post("/api/2fa/desativar")
+def dois_fa_desativar(dados: CodigoPedido, request: Request):
+    usuario = _usuario(request)
+    if usuario["tem_senha"]:
+        _confirmar_senha(usuario, dados.senha)
+    if not protecao.verificar_2fa(usuario["id"], dados.codigo):
+        raise HTTPException(
+            status_code=401,
+            detail="Código do autenticador não confere.")
+    protecao.desativar_2fa(usuario["id"])
+    return {"ok": True}
+
+
+@app.get("/api/sessoes")
+def sessoes_listar(request: Request):
+    usuario = _usuario(request)
+    return {"sessoes": protecao.listar_sessoes(
+        usuario["id"], request.cookies.get(COOKIE_SESSAO))}
+
+
+@app.delete("/api/sessoes/{sessao_id}")
+def sessoes_revogar(sessao_id: str, request: Request):
+    usuario = _usuario(request)
+    if not protecao.revogar_sessao(usuario["id"], sessao_id):
+        raise HTTPException(status_code=404,
+                            detail="Sessão não encontrada.")
+    return {"ok": True}
+
+
+@app.post("/api/sessoes/revogar-outras")
+def sessoes_revogar_outras(request: Request):
+    usuario = _usuario(request)
+    revogadas = protecao.revogar_outras_sessoes(
+        usuario["id"], request.cookies.get(COOKIE_SESSAO) or "")
+    return {"ok": True, "revogadas": revogadas}
+
+
+@app.get("/api/conta/exportar.json")
+def exportar_dados(request: Request):
+    """Portabilidade LGPD completa: tudo que a conta guarda, num JSON.
+    (O CSV continua sendo a coleção Pocket em planilha.)"""
+    usuario = _usuario(request)
+    dados = {
+        "email": usuario["email"],
+        "email_verificado": bool(usuario.get("email_verificado")),
+        "premium_ate": usuario["premium_ate"],
+        "colecao_pocket": contas.ler_colecao(usuario["id"]),
+        "colecao_fisica": fisicas.ler_colecao(usuario["id"]),
+        "trocas": trocas.minhas(usuario["id"]),
+    }
+    try:
+        from backend import extras as _extras
+        dados["cidade_uf"] = _extras.ler_local(usuario["id"])
+        dados["ficharios"] = _extras.meus_ficharios(usuario["id"])
+        dados["sacolas"] = _extras.minhas_sacolas(usuario["id"])
+    except Exception:
+        pass
+    resposta = JSONResponse(dados)
+    resposta.headers["Content-Disposition"] = \
+        'attachment; filename="cartas-pocket-meus-dados.json"'
     return resposta
 
 
@@ -433,9 +749,18 @@ def google_callback(request: Request, code: str = "", state: str = ""):
         return resposta
     usuario_id = contas.vincular_ou_criar_social(
         "google", identidade["sub"], identidade["email"])
+    if protecao.tem_2fa(usuario_id):
+        # Google certo não pula o 2FA que o usuário ligou.
+        resposta = RedirectResponse("/entrar.html?2fa=1", status_code=302)
+        resposta.set_cookie(
+            COOKIE_DESAFIO, protecao.criar_desafio(usuario_id),
+            max_age=protecao.TTL_DESAFIO_2FA, httponly=True,
+            samesite="lax", secure=HTTPS, path="/api/entrar")
+        resposta.delete_cookie(COOKIE_OAUTH, path="/api/auth/google")
+        return resposta
     resposta = RedirectResponse("/colecao.html", status_code=302)
     resposta.set_cookie(
-        COOKIE_SESSAO, contas.criar_sessao(usuario_id),
+        COOKIE_SESSAO, contas.criar_sessao(usuario_id, _agente(request)),
         max_age=contas.SESSAO_DIAS * 86400, httponly=True,
         samesite="lax", secure=HTTPS, path="/",
     )
@@ -869,6 +1194,8 @@ def fisicas_carta(carta_id: str):
     carta, stale = _fisica_ou_erro(lambda: cliente_fisicas.carta(carta_id))
     carta = dict(carta)
     carta["cache_vencido"] = stale
+    carta["links_brasil"] = _links_brasil(carta.get("nome"),
+                                          carta.get("numero"))
     return carta
 
 
@@ -1129,6 +1456,12 @@ def trocas_publicar(dados: OfertaTroca, request: Request):
                       idioma=dados.idioma, qtd=dados.qtd,
                       qtd_troca=dados.qtd)
     carta_id, condicao, idioma = _validar_item_fisica(item)
+    if protecao.contem_contato(dados.procura_texto):
+        raise HTTPException(
+            status_code=422,
+            detail="A oferta é pública: não coloca e-mail nem telefone "
+                   "no texto. Contato só na mensagem privada da "
+                   "proposta, se tu quiser.")
     try:
         oferta = trocas.publicar(
             usuario["id"], carta_id, dados.qtd, condicao, idioma,
@@ -1203,6 +1536,398 @@ def trocas_responder(proposta_id: int, dados: ResponderProposta,
         raise HTTPException(status_code=409, detail=str(erro))
 
 
+# -- ferramentas do colecionador (extras) -----------------------------------
+from backend import extras as _extras_mod  # noqa: E402
+from urllib.parse import quote_plus as _quote_plus  # noqa: E402
+
+
+def _links_brasil(nome, numero):
+    termo = _quote_plus(f"{nome or ''} {numero or ''}".strip())
+    return {
+        "liga": f"https://www.ligapokemon.com.br/?view=cards/search&card={termo}",
+        "myp": f"https://mypcards.com/pokemon/produtos?busca={termo}",
+        "aviso": "Links de busca nos sites brasileiros (sem scraping): "
+                 "confere lá o preço pedido no Brasil, por condição/idioma.",
+    }
+
+
+class LocalPerfil(BaseModel):
+    cidade: str = Field(default="", max_length=60)
+    uf: str = Field(default="", max_length=2)
+
+
+@app.get("/api/perfil/local")
+def perfil_local(request: Request):
+    return _extras_mod.ler_local(_usuario(request)["id"])
+
+
+@app.put("/api/perfil/local")
+def perfil_local_salvar(dados: LocalPerfil, request: Request):
+    try:
+        return _extras_mod.definir_local(_usuario(request)["id"],
+                                         dados.cidade, dados.uf)
+    except _extras_mod.ExtraInvalido as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+
+
+@app.get("/api/trocas/match")
+def trocas_match(request: Request):
+    usuario = _usuario(request)
+    dados = _extras_mod.matches(usuario["id"])
+    cartas = _enriquecer_cartas([m["carta_id"] for m in dados["matches"]])
+    for m in dados["matches"]:
+        m["carta"] = cartas[m["carta_id"]]
+    return dados
+
+
+class LadoTroca(BaseModel):
+    carta_id: str = Field(max_length=40)
+    qtd: int = Field(default=1, ge=1, le=99)
+
+
+class AnaliseTroca(BaseModel):
+    lado_a: list[LadoTroca] = Field(max_length=30)
+    lado_b: list[LadoTroca] = Field(max_length=30)
+
+
+@app.post("/api/trocas/analisar")
+def trocas_analisar(dados: AnaliseTroca):
+    """Analisador de troca justa: soma a referência dos dois lados."""
+    def somar(lado):
+        cartas = _enriquecer_cartas([i.carta_id for i in lado])
+        total, sem_preco, linhas = 0.0, 0, []
+        for item in lado:
+            if not fisicas.carta_id_valido(item.carta_id):
+                raise HTTPException(status_code=422,
+                                    detail="Id de carta inválido.")
+            carta = cartas[item.carta_id]
+            preco = carta["preco_ref_brl"]
+            if preco is None:
+                sem_preco += 1
+            else:
+                total += preco * item.qtd
+            linhas.append({"carta_id": item.carta_id, "qtd": item.qtd,
+                           "carta": carta,
+                           "valor_brl": round(preco * item.qtd, 2)
+                           if preco is not None else None})
+        return round(total, 2), sem_preco, linhas
+    total_a, sem_a, linhas_a = somar(dados.lado_a)
+    total_b, sem_b, linhas_b = somar(dados.lado_b)
+    diferenca = round(total_a - total_b, 2)
+    maior = max(total_a, total_b)
+    return {
+        "lado_a": {"total_brl": total_a, "itens": linhas_a,
+                   "sem_preco": sem_a},
+        "lado_b": {"total_brl": total_b, "itens": linhas_b,
+                   "sem_preco": sem_b},
+        "diferenca_brl": diferenca,
+        "falta_para_empatar_brl": abs(diferenca),
+        "lado_menor": "a" if diferenca < 0 else ("b" if diferenca > 0 else None),
+        "medidor_pct_a": round(total_a / maior * 100, 1) if maior else 50,
+        "justa": maior > 0 and abs(diferenca) <= maior * 0.1,
+        "aviso": "Preço de referência internacional (NM) convertido pelo "
+                 "câmbio — não é LigaPokémon nem mercado brasileiro. "
+                 "Condição/idioma mudam o valor real: combina entre vocês.",
+    }
+
+
+@app.get("/api/fisicas/historico")
+def fisicas_historico(request: Request):
+    usuario = _usuario(request)
+    itens = fisicas.ler_colecao(usuario["id"])
+    quantidades: dict[str, int] = {}
+    for item in itens:
+        if item["qtd"] > 0:
+            quantidades[item["carta_id"]] = \
+                quantidades.get(item["carta_id"], 0) + item["qtd"]
+    # Snapshot de hoje das cartas que ele tem (começa agora).
+    cartas = _enriquecer_cartas(list(quantidades))
+    _extras_mod.registrar_snapshot(
+        {cid: (c["preco_ref_brl"], c["preco_fonte"])
+         for cid, c in cartas.items()})
+    dados = _extras_mod.historico_colecao(usuario["id"], quantidades,
+                                          bool(usuario["premium"]))
+    for movimento in dados["altas"] + dados["baixas"]:
+        movimento["carta"] = cartas.get(movimento["carta_id"])
+    dados["alertas"] = _extras_mod.listar_alertas(
+        usuario["id"],
+        {cid: c["preco_ref_brl"] for cid, c in cartas.items()}) \
+        if usuario["premium"] else []
+    return dados
+
+
+class AlertaPreco(BaseModel):
+    carta_id: str = Field(max_length=40)
+    alvo_brl: float = Field(gt=0, le=1_000_000)
+    direcao: str = Field(default="abaixo", max_length=8)
+
+
+@app.post("/api/fisicas/alertas")
+def alertas_criar(dados: AlertaPreco, request: Request):
+    usuario = _usuario(request)
+    try:
+        return {"alerta": _extras_mod.criar_alerta(
+            usuario["id"], dados.carta_id, dados.alvo_brl, dados.direcao)}
+    except _extras_mod.ExtraInvalido as erro:
+        raise HTTPException(status_code=403, detail=str(erro))
+
+
+@app.delete("/api/fisicas/alertas/{alerta_id}")
+def alertas_remover(alerta_id: int, request: Request):
+    try:
+        _extras_mod.remover_alerta(_usuario(request)["id"], alerta_id)
+    except _extras_mod.ExtraNaoEncontrado:
+        raise HTTPException(status_code=404, detail="Alerta não encontrado.")
+    return {"ok": True}
+
+
+class NovoFichario(BaseModel):
+    titulo: str = Field(default="Meu fichário", max_length=80)
+    expansao_id: str = Field(max_length=20)
+
+
+@app.post("/api/ficharios")
+def ficharios_criar(dados: NovoFichario, request: Request):
+    usuario = _usuario(request)
+    if protecao.contem_contato(dados.titulo):
+        raise HTTPException(
+            status_code=422,
+            detail="O título do fichário é público para quem tem o "
+                   "link: não coloca e-mail nem telefone nele.")
+    try:
+        return {"fichario": _extras_mod.criar_fichario(
+            usuario["id"], dados.titulo, dados.expansao_id)}
+    except _extras_mod.ExtraInvalido as erro:
+        raise HTTPException(status_code=403, detail=str(erro))
+
+
+@app.get("/api/ficharios/meus")
+def ficharios_meus(request: Request):
+    return {"ficharios": _extras_mod.meus_ficharios(_usuario(request)["id"])}
+
+
+@app.delete("/api/ficharios/{fichario_id}")
+def ficharios_remover(fichario_id: int, request: Request):
+    try:
+        _extras_mod.remover_fichario(_usuario(request)["id"], fichario_id)
+    except _extras_mod.ExtraNaoEncontrado:
+        raise HTTPException(status_code=404, detail="Fichário não encontrado.")
+    return {"ok": True}
+
+
+@app.get("/api/ficharios/publico/{token}")
+def ficharios_publico(token: str):
+    try:
+        dados = _extras_mod.fichario_publico(token)
+    except _extras_mod.ExtraNaoEncontrado:
+        raise HTTPException(status_code=404, detail="Fichário não encontrado.")
+    expansao, stale = _fisica_ou_erro(
+        lambda: cliente_fisicas.expansao(dados["expansao_id"]))
+    dados["expansao"] = expansao
+    dados["cache_vencido"] = stale
+    return dados
+
+
+class NovaSacola(BaseModel):
+    oferta_ids: list[int] = Field(max_length=20)
+    ofereco: list[LadoTroca] = Field(max_length=20)
+    mensagem: str = Field(default="", max_length=500)
+
+
+@app.post("/api/trocas/sacola")
+def sacola_criar(dados: NovaSacola, request: Request):
+    usuario = _usuario(request)
+    try:
+        return {"sacola": _extras_mod.criar_sacola(
+            usuario["id"], dados.oferta_ids,
+            [i.model_dump() for i in dados.ofereco],
+            _texto_limpo(dados.mensagem))}
+    except _extras_mod.ExtraNaoEncontrado:
+        raise HTTPException(status_code=404, detail="Oferta não encontrada.")
+    except _extras_mod.ExtraInvalido as erro:
+        raise HTTPException(status_code=409, detail=str(erro))
+
+
+@app.get("/api/trocas/sacolas")
+def sacolas_minhas(request: Request):
+    usuario = _usuario(request)
+    sacolas = _extras_mod.minhas_sacolas(usuario["id"])
+    cartas = _enriquecer_cartas(
+        [i["carta_id"] for s in sacolas for i in s["quero"] + s["ofereco"]])
+    for s in sacolas:
+        for item in s["quero"] + s["ofereco"]:
+            item["carta"] = cartas[item["carta_id"]]
+    return {"sacolas": sacolas}
+
+
+class ResponderSacola(BaseModel):
+    status: str = Field(max_length=16)
+
+
+@app.post("/api/trocas/sacolas/{sacola_id}/responder")
+def sacola_responder(sacola_id: int, dados: ResponderSacola,
+                     request: Request):
+    usuario = _usuario(request)
+    try:
+        return {"sacola": _extras_mod.responder_sacola(
+            usuario["id"], sacola_id, dados.status)}
+    except _extras_mod.ExtraNaoEncontrado:
+        raise HTTPException(status_code=404, detail="Sacola não encontrada.")
+    except _extras_mod.ExtraInvalido as erro:
+        raise HTTPException(status_code=409, detail=str(erro))
+
+
+@app.get("/api/fisicas/pokedex")
+def fisicas_pokedex(request: Request):
+    """Espécies registradas: 1 carta física de cada espécie (dexId da
+    TCGdex) já conta. Total de referência: 1025 espécies conhecidas."""
+    usuario = _usuario(request)
+    itens = fisicas.ler_colecao(usuario["id"])
+    carta_ids = sorted({i["carta_id"] for i in itens if i["qtd"] > 0})
+    especies: dict[int, dict] = {}
+    sem_dex = 0
+    for carta_id in carta_ids[:500]:
+        try:
+            carta, _ = cliente_fisicas.carta(carta_id)
+        except (fisicas.FisicaNaoEncontrada, TCGdexIndisponivel, ValueError):
+            continue
+        if carta.get("categoria") != "Pokemon" or not carta.get("dex_id"):
+            sem_dex += 1
+            continue
+        for dex in carta["dex_id"]:
+            especies.setdefault(int(dex), {
+                "dex": int(dex), "nome": carta.get("nome"),
+                "carta_id": carta_id,
+                "imagem_pequena": carta.get("imagem_pequena")})
+    ordenadas = [especies[d] for d in sorted(especies)]
+    return {"registradas": len(ordenadas), "total_referencia": 1025,
+            "pct": round(len(ordenadas) / 1025 * 100, 1),
+            "especies": ordenadas, "cartas_sem_especie": sem_dex,
+            "aviso": "Uma carta física de cada espécie já registra. "
+                     "Total de referência: 1025 espécies conhecidas; "
+                     "treinador/energia não contam."}
+
+
+class DeckTexto(BaseModel):
+    texto: str = Field(max_length=20000)
+
+
+def _parse_deck(texto: str) -> list[dict]:
+    """Linhas tipo PTCGL: '4 Charizard ex OBF 125' ou '4 Charizard ex
+    sv03-125' ou 'Charizard ex x4'. Cabeçalhos são ignorados."""
+    import re as _re
+    linhas = []
+    for bruta in str(texto or "").splitlines():
+        linha = bruta.strip()
+        if not linha or linha.lower().startswith(
+                ("pokémon:", "pokemon:", "treinador:", "trainer:",
+                 "energia:", "energy:", "total de cartas", "total cards")):
+            continue
+        linha = _re.sub(r"\s+", " ", linha)
+        qtd, resto = 1, linha
+        m = _re.match(r"^(\d{1,2})\s+(.+)$", linha)
+        if m:
+            qtd, resto = int(m.group(1)), m.group(2)
+        m = _re.search(r"\s[xX](\d{1,2})$", resto)
+        if m:
+            qtd, resto = int(m.group(1)), resto[:m.start()].strip()
+        carta_id = None
+        m = _re.search(r"\b([A-Za-z][A-Za-z0-9.]{1,19}-[A-Za-z0-9]{1,12})\b",
+                       resto)
+        if m and fisicas.carta_id_valido(m.group(1)):
+            carta_id = m.group(1)
+            nome = resto.replace(m.group(1), "").strip(" -")
+        else:
+            # 'Nome SET 125' (código PTCGL) ou só 'Nome 125'
+            m = _re.match(r"^(.+?)\s+([A-Za-z]{2,5})\s+(\d{1,4})$", resto)
+            if m:
+                nome, numero = m.group(1), m.group(3)
+            else:
+                m = _re.match(r"^(.+?)\s+(\d{1,4})$", resto)
+                nome, numero = (m.group(1), m.group(2)) if m else (resto, None)
+            linhas.append({"qtd": qtd, "nome": nome, "numero": numero,
+                           "carta_id": None})
+            continue
+        linhas.append({"qtd": qtd, "nome": nome, "numero": None,
+                       "carta_id": carta_id})
+    return linhas[:200]
+
+
+@app.post("/api/fisicas/deck")
+def fisicas_deck(dados: DeckTexto, request: Request):
+    """Quanto falta pra montar o deck: cruza com a coleção física."""
+    usuario = contas.usuario_da_sessao(request.cookies.get(COOKIE_SESSAO))
+    colecao: dict[str, int] = {}
+    if usuario:
+        for item in fisicas.ler_colecao(usuario["id"]):
+            colecao[item["carta_id"]] = colecao.get(item["carta_id"], 0) \
+                + item["qtd"]
+    resultado, custo_faltante, faltam_total = [], 0.0, 0
+    for linha in _parse_deck(dados.texto):
+        carta_id, carta = linha["carta_id"], None
+        if not carta_id:
+            try:
+                achadas, _, _ = cliente_fisicas.buscar(linha["nome"], 30)
+            except TCGdexIndisponivel:
+                achadas = []
+            candidatas = [c for c in achadas
+                          if _normalizar(c["nome"] or "")
+                          == _normalizar(linha["nome"])] or achadas
+            if linha["numero"]:
+                por_numero = [c for c in candidatas
+                              if str(c["numero"]).lstrip("0")
+                              == linha["numero"].lstrip("0")]
+                candidatas = por_numero or candidatas
+            if candidatas:
+                carta_id = candidatas[0]["id"]
+        if carta_id:
+            carta = _enriquecer_cartas([carta_id])[carta_id]
+        tenho = colecao.get(carta_id, 0) if carta_id else 0
+        faltam = max(0, linha["qtd"] - tenho)
+        preco = (carta or {}).get("preco_ref_brl")
+        custo = round(preco * faltam, 2) if preco is not None else None
+        if custo:
+            custo_faltante += custo
+        faltam_total += faltam
+        resultado.append({**linha, "carta_id": carta_id, "carta": carta,
+                          "tenho": tenho, "faltam": faltam,
+                          "custo_faltante_brl": custo,
+                          "reconhecida": bool(carta_id)})
+    return {"linhas": resultado, "faltam_total": faltam_total,
+            "custo_faltante_brl": round(custo_faltante, 2),
+            "logado": bool(usuario),
+            "aviso": "Custo = preço de referência internacional convertido "
+                     "× o que falta; não é preço brasileiro. Linha não "
+                     "reconhecida fica marcada — confere nome/número."}
+
+
+class DeckWishlist(BaseModel):
+    carta_ids: list[str] = Field(max_length=200)
+
+
+@app.post("/api/fisicas/deck/wishlist")
+def deck_para_wishlist(dados: DeckWishlist, request: Request):
+    usuario = _usuario(request)
+    atuais = {i["carta_id"]: i for i in fisicas.ler_colecao(usuario["id"])}
+    adicionadas, ignoradas = 0, 0
+    for carta_id in dict.fromkeys(dados.carta_ids):
+        if not fisicas.carta_id_valido(carta_id):
+            ignoradas += 1
+            continue
+        item = atuais.get(carta_id, {"qtd": 0, "qtd_troca": 0,
+                                     "condicao": "NM", "idioma": "pt"})
+        try:
+            fisicas.salvar_item(usuario["id"], carta_id, item["condicao"],
+                                item["idioma"], item["qtd"],
+                                item["qtd_troca"], True)
+            adicionadas += 1
+        except contas.LimiteWishlist:
+            ignoradas += 1
+    return {"adicionadas": adicionadas, "ignoradas": ignoradas,
+            "aviso": "Wishlist do grátis tem limite de "
+                     f"{contas.limite_wishlist()} cartas."}
+
+
 PAGINAS = {
     "/": "index.html",
     "/expansao.html": "expansao.html",
@@ -1214,6 +1939,8 @@ PAGINAS = {
     "/fisicas.html": "fisicas.html",
     "/fisica-expansao.html": "fisica-expansao.html",
     "/trocas.html": "trocas.html",
+    "/ferramentas.html": "ferramentas.html",
+    "/fichario.html": "fichario.html",
     "/privacidade.html": "privacidade.html",
     "/termos.html": "termos.html",
     "/offline.html": "offline.html",

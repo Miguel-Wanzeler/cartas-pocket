@@ -6,12 +6,26 @@ function mostrarErro(mensagem) {
   el.hidden = !mensagem;
 }
 
+function mostrarAviso(mensagem) {
+  const el = document.getElementById("aviso");
+  el.textContent = mensagem;
+  el.hidden = !mensagem;
+}
+
+function mostrar2FA() {
+  const secao = document.getElementById("secao-2fa");
+  secao.hidden = false;
+  secao.scrollIntoView({ behavior: "smooth" });
+  document.getElementById("codigo-2fa").focus();
+}
+
 async function acao(url) {
   mostrarErro("");
   const email = document.getElementById("email").value.trim();
   const senha = document.getElementById("senha").value;
   try {
-    await enviarJSON(url, "POST", { email, senha });
+    const dados = await enviarJSON(url, "POST", { email, senha });
+    if (dados && dados.precisa_2fa) { mostrar2FA(); return; }
     // A migração da coleção local acontece ao carregar a próxima página.
     location.href = "/colecao.html";
   } catch (erro) {
@@ -76,4 +90,66 @@ document.getElementById("btn-excluir").addEventListener("click", async () => {
       btn.addEventListener("click", () => { location.href = "/api/auth/google"; });
     }
   } catch { /* sem rede: botão fica desabilitado com o aviso */ }
+})();
+
+document.getElementById("btn-2fa").addEventListener("click", async () => {
+  mostrarErro("");
+  try {
+    await enviarJSON("/api/entrar/2fa", "POST",
+      { codigo: document.getElementById("codigo-2fa").value.trim() });
+    location.href = "/colecao.html";
+  } catch (erro) { mostrarErro(erro.message); }
+});
+
+document.getElementById("btn-esqueci").addEventListener("click", async () => {
+  mostrarErro(""); mostrarAviso("");
+  const email = document.getElementById("email").value.trim();
+  if (!email) { mostrarErro("Digita teu e-mail aqui em cima primeiro."); return; }
+  try {
+    const dados = await enviarJSON("/api/esqueci-senha", "POST", { email });
+    mostrarAviso(dados.detail || "Se houver conta, enviamos o link.");
+  } catch (erro) { mostrarErro(erro.message); }
+});
+
+// Links de e-mail chegam no fragmento (#confirmar=... / #redefinir=...),
+// que não vai para o servidor nem para log. Limpa da barra ao ler.
+(async () => {
+  const params = new URLSearchParams(location.search);
+  if (params.get("2fa") === "1") mostrar2FA();
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const confirmar = hash.get("confirmar");
+  const redefinir = hash.get("redefinir");
+  if (confirmar || redefinir) {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  if (confirmar) {
+    try {
+      await enviarJSON("/api/confirmar-email", "POST", { token: confirmar });
+      mostrarAviso("E-mail confirmado! 💀");
+    } catch (erro) { mostrarErro(erro.message); }
+  }
+  if (redefinir) {
+    const secao = document.getElementById("secao-redefinir");
+    secao.hidden = false;
+    secao.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("btn-redefinir")
+      .addEventListener("click", async () => {
+        mostrarErro("");
+        try {
+          await enviarJSON("/api/redefinir-senha", "POST", {
+            token: redefinir,
+            nova_senha: document.getElementById("senha-nova").value,
+          });
+          secao.hidden = true;
+          mostrarAviso("Senha nova salva. Entra com ela aqui em cima.");
+        } catch (erro) { mostrarErro(erro.message); }
+      });
+  }
+  try {
+    const status = await (await fetch("/api/conta/status")).json();
+    if (!status.email_configurado) {
+      document.getElementById("esqueci-aviso").textContent =
+        "(recuperação por e-mail em breve — ainda estamos configurando o envio)";
+    }
+  } catch { /* mantém o botão; o servidor responde genérico */ }
 })();

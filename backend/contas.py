@@ -28,6 +28,8 @@ _HASH_DUMMY = _hasher.hash("senha-que-nao-existe-123")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CARTA_RE = re.compile(r"^[A-Za-z0-9]{1,8}-[A-Za-z0-9]{1,8}$")
 SESSAO_DIAS = 30
+SESSAO_OCIOSA_DIAS = 14  # sem uso por 14 dias, a sessão morre antes
+MAX_SESSOES = 10  # teto de dispositivos logados por conta
 
 
 def caminho_db() -> Path:
@@ -123,6 +125,17 @@ def _preparar(conn: sqlite3.Connection) -> None:
     colunas = conn.execute("PRAGMA table_info(usuarios)").fetchall()
     if not any(c["name"] == "premium_ate" for c in colunas):
         conn.execute("ALTER TABLE usuarios ADD COLUMN premium_ate INTEGER")
+    if not any(c["name"] == "email_verificado_em" for c in colunas):
+        conn.execute("ALTER TABLE usuarios ADD COLUMN "
+                     "email_verificado_em INTEGER")
+    # Sessões por dispositivo (criação/último uso/agente truncado).
+    colunas_s = {c["name"] for c in
+                 conn.execute("PRAGMA table_info(sessoes)").fetchall()}
+    for coluna, tipo in (("criado_em", "INTEGER"),
+                         ("ultimo_uso_em", "INTEGER"),
+                         ("agente", "TEXT")):
+        if coluna not in colunas_s:
+            conn.execute(f"ALTER TABLE sessoes ADD COLUMN {coluna} {tipo}")
     conn.commit()
 
 
@@ -162,18 +175,39 @@ def autenticar(email: str, senha: str) -> int | None:
         _hasher.verify(row["senha_hash"] if row and row["senha_hash"] else _HASH_DUMMY, senha)
     except VerifyMismatchError:
         return None
-    return row["id"] if row and row["senha_hash"] else None
+    if not (row and row["senha_hash"]):
+        return None
+    if _hasher.check_needs_rehash(row["senha_hash"]):
+        # Parâmetros do Argon2id subiram: regrava o hash no login bom.
+        conn = conectar()
+        try:
+            conn.execute("UPDATE usuarios SET senha_hash = ? WHERE id = ?",
+                         (_hasher.hash(senha), row["id"]))
+            conn.commit()
+        finally:
+            conn.close()
+    return row["id"]
 
 
-def criar_sessao(usuario_id: int) -> str:
+def criar_sessao(usuario_id: int, agente: str = "") -> str:
     token = secrets.token_urlsafe(32)
     conn = conectar()
     try:
+        agora = int(time.time())
         conn.execute(
-            "INSERT INTO sessoes (token_hash, usuario_id, expira_em) VALUES (?, ?, ?)",
+            "INSERT INTO sessoes (token_hash, usuario_id, expira_em, "
+            "criado_em, ultimo_uso_em, agente) VALUES (?, ?, ?, ?, ?, ?)",
             (hashlib.sha256(token.encode()).hexdigest(), usuario_id,
-             int(time.time()) + SESSAO_DIAS * 86400),
+             agora + SESSAO_DIAS * 86400, agora, agora,
+             str(agente or "")[:160]),
         )
+        # Teto de dispositivos: as mais antigas caem.
+        conn.execute(
+            "DELETE FROM sessoes WHERE usuario_id = ? AND token_hash NOT IN "
+            "(SELECT token_hash FROM sessoes WHERE usuario_id = ? "
+            "ORDER BY COALESCE(ultimo_uso_em, criado_em, 0) DESC, "
+            "expira_em DESC LIMIT ?)",
+            (usuario_id, usuario_id, MAX_SESSOES))
         conn.commit()
     finally:
         conn.close()
@@ -185,14 +219,32 @@ def usuario_da_sessao(token: str | None) -> dict | None:
         return None
     conn = conectar()
     try:
+        agora = int(time.time())
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
         row = conn.execute(
-            "SELECT u.id, u.email, u.senha_hash IS NOT NULL AS tem_senha, u.premium_ate FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id "
+            "SELECT u.id, u.email, u.senha_hash IS NOT NULL AS tem_senha, "
+            "u.premium_ate, u.email_verificado_em, s.ultimo_uso_em "
+            "FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id "
             "WHERE s.token_hash = ? AND s.expira_em > ?",
-            (hashlib.sha256(token.encode()).hexdigest(), int(time.time())),
+            (token_hash, agora),
         ).fetchone()
         if not row:
             return None
+        if row["ultimo_uso_em"] and \
+                row["ultimo_uso_em"] < agora - SESSAO_OCIOSA_DIAS * 86400:
+            conn.execute("DELETE FROM sessoes WHERE token_hash = ?",
+                         (token_hash,))
+            conn.commit()
+            return None
+        if not row["ultimo_uso_em"] or row["ultimo_uso_em"] < agora - 3600:
+            # Último uso no máximo 1x/hora (sem escrita a cada pedido).
+            conn.execute("UPDATE sessoes SET ultimo_uso_em = ? "
+                         "WHERE token_hash = ?", (agora, token_hash))
+            conn.commit()
         usuario = dict(row)
+        usuario.pop("ultimo_uso_em", None)
+        usuario["email_verificado"] = bool(usuario.pop(
+            "email_verificado_em", None))
         usuario["tem_senha"] = bool(usuario["tem_senha"])
         usuario["premium"] = bool(usuario["premium_ate"]
                                    and usuario["premium_ate"] > int(time.time()))
@@ -231,6 +283,16 @@ def excluir_usuario(usuario_id: int) -> None:
         if "colecao_fisica" in tabelas:
             conn.execute("DELETE FROM colecao_fisica WHERE usuario_id = ?",
                          (usuario_id,))
+        try:
+            from backend import extras
+            extras.limpar_usuario(conn, usuario_id)
+        except Exception:
+            pass
+        try:
+            from backend import protecao_conta
+            protecao_conta.limpar_usuario(conn, usuario_id)
+        except Exception:
+            pass
         conn.execute("DELETE FROM identidades WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM colecao WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM sessoes WHERE usuario_id = ?", (usuario_id,))
@@ -459,6 +521,11 @@ def vincular_ou_criar_social(provedor: str, sub: str, email: str) -> int:
             "INSERT INTO identidades (provedor, sub, usuario_id, email, criado_em) "
             "VALUES (?, ?, ?, ?, ?)",
             (provedor, sub, usuario_id, email, int(time.time())))
+        # O provedor já verificou o e-mail: conta nasce confirmada.
+        conn.execute(
+            "UPDATE usuarios SET email_verificado_em = "
+            "COALESCE(email_verificado_em, ?) WHERE id = ?",
+            (int(time.time()), usuario_id))
         conn.commit()
         return usuario_id
     finally:

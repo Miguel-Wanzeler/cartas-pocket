@@ -101,6 +101,18 @@ def publicar(usuario_id: int, carta_id: str, qtd: int, condicao: str,
             raise TrocaInvalida(
                 f"Tu marcou {item['qtd_troca']} para troca e já tem "
                 f"{ja_ofertado} em ofertas ativas dessa carta.")
+        # Plano grátis: até 5 ofertas ativas; Premium ilimitado.
+        from backend import extras
+        if not fisicas._premium_conn(conn, usuario_id):
+            ativas = conn.execute(
+                "SELECT COUNT(*) AS n FROM ofertas WHERE usuario_id = ? "
+                "AND ativo = 1", (usuario_id,)).fetchone()["n"]
+            if ativas >= extras.LIMITE_OFERTAS_GRATIS:
+                conn.rollback()
+                raise TrocaInvalida(
+                    f"Plano grátis tem até {extras.LIMITE_OFERTAS_GRATIS} "
+                    "ofertas ativas. Remove uma ou vê o Premium em "
+                    "/planos.html")
         cur = conn.execute(
             "INSERT INTO ofertas (usuario_id, carta_id, qtd, condicao, "
             "idioma, procura_texto, ativo, criado_em) "

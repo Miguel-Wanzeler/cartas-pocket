@@ -359,3 +359,21 @@ a,button,input,select{transition:transform .16s ease,border-color .16s ease,back
   box-shadow:0 20px 46px rgba(2,10,5,.6);
 }
 @media(min-width:1024px){.erro-flutuante{bottom:28px}}
+
+/* Ferramentas do colecionador */
+.grade-dois{display:grid;grid-template-columns:1fr;gap:1rem}
+@media(min-width:720px){.grade-dois{grid-template-columns:1fr 1fr}}
+.lista-simples{list-style:none;padding:0;margin:.5rem 0}
+.lista-simples li{padding:.35rem 0;border-bottom:1px solid var(--borda,#2a4a38)}
+.lista-simples img{width:34px;vertical-align:middle;border-radius:4px}
+.medidor{height:18px;border-radius:9px;background:#b3543f;overflow:hidden;margin:.5rem 0}
+.medidor-a{height:100%;background:#3f9e63;transition:width .3s}
+.barra-preenchida{height:100%;background:var(--destaque,#e8b04b);border-radius:inherit}
+.grade-fichario{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+.bolso{border:1px solid var(--borda,#2a4a38);border-radius:12px;padding:.5rem;text-align:center;min-height:120px}
+.bolso img{max-width:100%;border-radius:8px}
+.bolso.vazio{opacity:.55;border-style:dashed;display:flex;flex-direction:column;justify-content:center}
+@media print{.barra-app,header .nav-topo,.acoes-conta{display:none}}
+.barra-app{overflow-x:auto;scrollbar-width:none}
+.barra-app::-webkit-scrollbar{display:none}
+.barra-app a{flex:0 0 auto}

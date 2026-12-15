@@ -596,6 +596,9 @@ async function mostrarPrecoFisico(cartao, id) {
     const cambio = rotuloCambio(preco.cambio);
     if (cambio) linhas.push(`<div class="detalhe">${escapar(cambio)}</div>`);
     linhas.push('<div class="detalhe">Preço de referência de mercado, não é garantia de venda.</div>');
+    if (carta.links_brasil) {
+      linhas.push(`<div class="detalhe">Preço no Brasil: <a href="${escapar(carta.links_brasil.liga)}" target="_blank" rel="noopener noreferrer">ver na LigaPokémon</a> · <a href="${escapar(carta.links_brasil.myp)}" target="_blank" rel="noopener noreferrer">ver na MYP Cards</a></div>`);
+    }
     caixa.innerHTML = linhas.join("");
   } catch (erro) {
     _precosFisicos.delete(id);

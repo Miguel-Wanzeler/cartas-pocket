@@ -18,7 +18,7 @@
 <body>
 <header>
   <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
-  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/ferramentas.html">Ferramentas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
 </header>
 <main>
   <p class="erro" id="erro" hidden></p>
@@ -36,15 +36,34 @@
     <label>E-mail
       <input type="email" id="email" autocomplete="email" required>
     </label>
-    <label>Senha (mínimo 8 caracteres)
+    <label>Senha (mínimo 10 caracteres)
       <input type="password" id="senha" autocomplete="current-password" required>
     </label>
     <div class="acoes-conta">
       <button type="button" id="btn-entrar" class="botao-principal">Entrar</button>
       <button type="button" id="btn-cadastrar" class="botao-secundario">Criar conta</button>
     </div>
+    <p class="sub"><button type="button" id="btn-esqueci" class="botao-link">Esqueci minha senha</button>
+    <span id="esqueci-aviso"></span></p>
     <p class="sub">Ao criar conta tu aceitas os <a href="/termos.html">termos</a> e a <a href="/privacidade.html">privacidade</a>. Guardamos só e-mail, senha com hash (ou o vínculo da tua conta Google) e tua coleção.</p>
   </section>
+  <section class="painel formulario-conta" id="secao-2fa" hidden>
+    <h2>Código de verificação (2FA)</h2>
+    <p class="sub">Digita o código de 6 dígitos do teu aplicativo autenticador (ou um código de recuperação).</p>
+    <label>Código
+      <input type="text" id="codigo-2fa" inputmode="numeric" autocomplete="one-time-code" maxlength="20">
+    </label>
+    <div class="acoes-conta"><button type="button" id="btn-2fa" class="botao-principal">Confirmar e entrar</button></div>
+  </section>
+  <section class="painel formulario-conta" id="secao-redefinir" hidden>
+    <h2>Criar senha nova</h2>
+    <p class="sub">O link do e-mail vale 1 hora e uma vez só. Ao trocar, todas as sessões são encerradas.</p>
+    <label>Senha nova (mínimo 10 caracteres)
+      <input type="password" id="senha-nova" autocomplete="new-password">
+    </label>
+    <div class="acoes-conta"><button type="button" id="btn-redefinir" class="botao-principal">Salvar senha nova</button></div>
+  </section>
+  <p class="aviso" id="aviso" hidden></p>
   <section class="painel formulario-conta" id="excluir" hidden>
     <h2>Excluir minha conta</h2>
     <p class="sub">Apaga conta, sessões, vínculos sociais e coleção da nuvem, sem volta. Se tua conta tem senha, confirma com ela.</p>
@@ -61,6 +80,6 @@
 <p><a href="/planos.html">Planos: Grátis e Premium</a></p></footer>
 <script src="/js/comum.js"></script>
 <script src="/js/entrar.js"></script>
-<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/ferramentas.html"><span class="icone" aria-hidden="true">⚡</span>Ferramentas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
 </body>
 </html>

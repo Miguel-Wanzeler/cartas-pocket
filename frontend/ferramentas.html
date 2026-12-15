@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferramentas do colecionador — Cartas Pocket</title>
+<meta name="description" content="Entrada rápida, match de troca perto de você, analisador de troca justa, histórico de preço, fichário compartilhável, Pokédex de espécies e quanto falta pro deck.">
+<meta name="theme-color" content="#0b2117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartas Pocket">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/ferramentas.html" class="ativo" aria-current="page">Ferramentas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
+</header>
+<main>
+  <p class="secao-rotulo"><span class="chip pessego">Ferramentas · coleção física</span></p>
+  <h1>Ferramentas do colecionador</h1>
+  <p class="sub">Tudo que ajuda a cadastrar, trocar e acompanhar o valor da coleção de papel.</p>
+  <p class="erro" id="erro" hidden></p>
+
+  <h2 class="titulo-secao" id="entrada">⚡ Entrada rápida</h2>
+  <section class="painel">
+    <p class="sub">Digita o código da carta (ex.: <strong>sv03-125</strong>) ou o nome e aperta <strong>Enter</strong>: marca +1 na coleção física e já limpa pra próxima. Cola várias linhas pra cadastrar em lote.</p>
+    <div class="ferramentas">
+      <input type="search" id="entrada-rapida" placeholder="Código ou nome + Enter…" aria-label="Entrada rápida de carta física" autocomplete="off">
+      <button type="button" class="botao-secundario" id="entrada-desfazer" disabled>Desfazer última</button>
+    </div>
+    <label class="rotulo-campo">Lote (uma carta por linha, código ou nome)
+      <textarea id="entrada-lote" rows="4" placeholder="sv03-125&#10;Charizard ex&#10;sv01-001"></textarea>
+    </label>
+    <div class="acoes-conta"><button type="button" class="botao-principal" id="entrada-lote-btn">Adicionar lote</button></div>
+    <div id="entrada-resultado"></div>
+  </section>
+
+  <h2 class="titulo-secao" id="match">📍 Match de troca perto de você</h2>
+  <section class="painel">
+    <p class="sub">Cidade/UF declarada por ti — nunca GPS nem endereço. Grátis vê match na tua cidade; Premium vê o Brasil todo.</p>
+    <div class="ferramentas">
+      <input type="text" id="cidade" placeholder="Tua cidade" maxlength="60" aria-label="Tua cidade">
+      <input type="text" id="uf" placeholder="UF" maxlength="2" aria-label="UF do teu estado">
+      <button type="button" class="botao-secundario" id="salvar-local">Salvar cidade</button>
+    </div>
+    <div id="match-resultado"><p class="sub">Carregando…</p></div>
+  </section>
+
+  <h2 class="titulo-secao" id="analisador">⚖️ Analisador de troca justa</h2>
+  <section class="painel">
+    <p class="sub">Busca e adiciona as cartas dos dois lados. O medidor soma o preço de referência internacional convertido — não é preço brasileiro, condição muda o valor real.</p>
+    <div class="grade-dois">
+      <div><h3>Lado A (tu)</h3><div class="ferramentas"><input type="search" id="busca-a" placeholder="Buscar carta…" aria-label="Buscar carta do lado A"></div><div id="resultados-a"></div><ul id="lado-a" class="lista-simples"></ul></div>
+      <div><h3>Lado B (outra pessoa)</h3><div class="ferramentas"><input type="search" id="busca-b" placeholder="Buscar carta…" aria-label="Buscar carta do lado B"></div><div id="resultados-b"></div><ul id="lado-b" class="lista-simples"></ul></div>
+    </div>
+    <div class="acoes-conta"><button type="button" class="botao-principal" id="analisar">Analisar troca</button></div>
+    <div id="analise-resultado"></div>
+  </section>
+
+  <h2 class="titulo-secao" id="historico">📈 Portfólio: subiu ou caiu?</h2>
+  <section class="painel"><div id="historico-resultado"><p class="sub">Carregando…</p></div></section>
+
+  <h2 class="titulo-secao" id="fichario">📒 Fichário compartilhável</h2>
+  <section class="painel">
+    <p class="sub">Páginas 3×3 da expansão: bolso vazio é o que falta. Gera um link público pra mandar no grupo (grátis: 1 fichário; Premium: vários).</p>
+    <div class="ferramentas">
+      <input type="text" id="fichario-titulo" placeholder="Título do fichário" maxlength="80" aria-label="Título do fichário">
+      <input type="text" id="fichario-expansao" placeholder="Id da expansão (ex.: sv03)" maxlength="20" aria-label="Id da expansão do fichário">
+      <button type="button" class="botao-secundario" id="fichario-criar">Criar link</button>
+    </div>
+    <div id="ficharios-meus"></div>
+  </section>
+
+  <h2 class="titulo-secao" id="sacola">🧺 Sacola de negociação</h2>
+  <section class="painel">
+    <p class="sub">Várias cartas da mesma pessoa numa proposta só, com status. Escolhe as ofertas pelo id (aparece no match e nas trocas) e o que tu oferece.</p>
+    <div class="ferramentas">
+      <input type="text" id="sacola-ofertas" placeholder="Ids das ofertas, separados por vírgula" aria-label="Ids das ofertas da sacola">
+      <input type="text" id="sacola-ofereco" placeholder="Códigos que tu oferece (ex.: sv03-125, sv01-001)" aria-label="Códigos das cartas que tu oferece">
+      <button type="button" class="botao-secundario" id="sacola-criar">Enviar sacola</button>
+    </div>
+    <div id="sacolas-minhas"><p class="sub">Carregando…</p></div>
+  </section>
+
+  <h2 class="titulo-secao" id="pokedex">🔴 Pokédex de espécies</h2>
+  <section class="painel"><div id="pokedex-resultado"><p class="sub">Carregando…</p></div></section>
+
+  <h2 class="titulo-secao" id="deck">🃏 Quanto falta pro deck?</h2>
+  <section class="painel">
+    <p class="sub">Cola a lista do deck (formato do PTCGL: <strong>4 Charizard ex OBF 125</strong>). A gente cruza com tua coleção física e soma quanto falta.</p>
+    <label class="rotulo-campo">Lista do deck
+      <textarea id="deck-texto" rows="8" placeholder="Pokémon: 12&#10;4 Charizard ex OBF 125&#10;2 Charmander PAF 7"></textarea>
+    </label>
+    <div class="acoes-conta">
+      <button type="button" class="botao-principal" id="deck-analisar">Analisar deck</button>
+      <button type="button" class="botao-secundario" id="deck-wishlist" disabled>Mandar faltantes pra wishlist</button>
+    </div>
+    <div id="deck-resultado"></div>
+  </section>
+</main>
+<footer>
+  <p>Cartas Pocket é um fan app gratuito, sem afiliação com a Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company. Dados e imagens: TCGdex. Preços são referência internacional convertida — não é garantia de venda nem preço brasileiro.</p>
+</footer>
+<script src="/js/comum.js"></script>
+<script src="/js/ferramentas.js"></script>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/ferramentas.html" class="ativo"><span class="icone" aria-hidden="true">⚡</span>Ferramentas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
+</body>
+</html>

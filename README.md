@@ -107,13 +107,22 @@ valor/moeda/coletor e o frescor da assinatura. Troca de senha e "sair de
 todos os aparelhos" revogam sessões; exclusão de conta só-social exige
 digitar o e-mail. Exportar a coleção em CSV é de qualquer conta (LGPD).
 
-**Checklist Railway:** `CARTAS_POCKET_DB` em volume persistente (+ backup
-com teste de restauração), `CARTAS_POCKET_HTTPS=1` (redundante, mas
-explícito), `CARTAS_POCKET_SECRET` forte se houver mais de uma réplica.
-Antes de ligar Google/Mercado Pago: credenciais só por env, base URL HTTPS.
+**Sessão sem JWT (decisão registrada):** cookie opaco httpOnly com hash
+no banco e revogação imediata é mais seguro que JWT neste web/PWA
+same-site — motivos e caminho futuro em
+`docs/seguranca-jwt-e-contas.md`. Junto entraram: confirmação de e-mail
+e recuperação de senha (estrutura pronta, liga com provedor por env —
+Resend ou SMTP; sem credencial nada é enviado), 2FA TOTP opcional com
+códigos de recuperação (segredo cifrado; exige `CARTAS_POCKET_SECRET`
+forte), sessões por dispositivo revogáveis, senha nova com 10+
+caracteres, rate limit pelo `X-Real-IP` do edge Railway, log sem
+segredo na query string e texto público de troca sem e-mail/telefone.
 
-**Pendências:** confirmação de e-mail no cadastro e recuperação de senha
-("esqueci minha senha") — exigem envio de e-mail, ainda não há provedor.
+**Checklist Railway:** `CARTAS_POCKET_DB` em volume persistente (+ backup
+`scripts/backup_db.py`, ver `docs/backup.md`), `CARTAS_POCKET_HTTPS=1`
+(redundante, mas explícito), `CARTAS_POCKET_SECRET` forte (2FA + cookie
+OAuth estável). Antes de ligar Google/Mercado Pago/e-mail: credenciais
+só por env, base URL HTTPS.
 
 ## Fase 2 (anotado, não feito)
 

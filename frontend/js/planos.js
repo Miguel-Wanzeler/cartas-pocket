@@ -78,7 +78,11 @@ async function iniciar() {
           <li>Detalhe da pontuação Pocket: pontos por raridade e por expansão</li>
           <li>Faltantes mais raras da tua coleção</li>
           <li>Detalhe do valor da coleção física: por expansão e por condição, além do total</li>
-          <li>Alertas de preço e de troca nas cartas físicas que tu procura</li>
+          <li>Match de troca no Brasil todo (grátis: só tua cidade)</li>
+          <li>Histórico de preço longo + alertas de preço</li>
+          <li>Ofertas de troca ilimitadas (grátis: até 5 ativas)</li>
+          <li>Fichários compartilháveis ilimitados (grátis: 1)</li>
+          <li>Selo Premium no perfil de trocas</li>
           <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
           <li>Tema extra Clareira</li>
         </ul>
@@ -97,7 +101,10 @@ async function iniciar() {
           <li>Coleção Pocket completa com quantidade por carta</li>
           <li>Coleção física completa: condição, idioma, wishlist e repetidas pra troca</li>
           <li>Preço de referência das físicas e valor total da coleção física em R$</li>
-          <li>Trocas com outros colecionadores (sem pagamento no app)</li>
+          <li>Trocas com outros colecionadores, até 5 ofertas ativas (sem pagamento no app)</li>
+          <li>Entrada rápida, analisador de troca justa, match na tua cidade</li>
+          <li>Histórico de 30 dias, Pokédex de espécies, quanto falta pro deck</li>
+          <li>1 fichário compartilhável 3×3</li>
           <li>Wishlist até ${dados.wishlist_limite_gratis} cartas</li>
           <li>“Vale abrir esse pacote?”</li>
           <li>Perfil com pontuação Pocket por raridade</li>

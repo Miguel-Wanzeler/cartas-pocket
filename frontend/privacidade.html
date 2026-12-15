@@ -17,22 +17,24 @@
 <body>
 <header>
   <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
-  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/ferramentas.html">Ferramentas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
 </header>
 <main>
   <h1>Privacidade</h1>
   <p class="sub">Atualizado em 15/12/2026. Fan app gratuito, feito no Brasil (LGPD).</p>
   <section class="painel">
     <h2>O que guardamos</h2>
-    <p>Com conta: teu <strong>e-mail</strong>, a <strong>senha apenas como hash Argon2id</strong> (nunca em texto puro), as <strong>sessões</strong> ativas e a tua <strong>coleção</strong> (carta, quantidade e wishlist). Sem conta, a coleção fica só no teu navegador (localStorage) e nada é enviado.</p>
+    <p>Com conta: teu <strong>e-mail</strong> (e se ele foi confirmado), a <strong>senha apenas como hash Argon2id</strong> (nunca em texto puro), o <strong>2FA opcional</strong> (segredo cifrado e códigos de recuperação como hash), as <strong>sessões</strong> ativas (criação, último uso e navegador/aparelho, para tu reconheceres e revogares dispositivos) e as tuas <strong>coleções</strong> Pocket e física (carta, quantidade, condição/idioma, wishlist e o que marcaste pra troca). Sem conta, a coleção fica só no teu navegador (localStorage) e nada é enviado. A foto para adicionar carta é lida <strong>no teu aparelho</strong> e não é enviada.</p>
+    <h2>Trocas, cidade e fichário</h2>
+    <p>Se publicares uma <strong>oferta de troca</strong>, ficam públicos só a carta, quantidade, condição, idioma, o texto do que procuras e a data — <strong>nunca teu e-mail, telefone ou endereço</strong> (o app barra contato no texto público). <strong>Propostas e sacolas</strong> (carta oferecida e mensagem) são privadas entre ti e a outra pessoa; só compartilha contato ali se quiseres. A <strong>cidade/UF</strong> é opcional, declarada por ti (sem GPS nem endereço): ela aparece para outros colecionadores no match de trocas (no grátis, só quem é da mesma cidade; no Premium, o Brasil todo) e tu podes apagar quando quiser. O <strong>fichário compartilhável</strong> mostra título, expansão e tuas cartas dela para quem tiver o link — sem teu e-mail; apaga o fichário para tirar do ar.</p>
     <h2>Para quê</h2>
-    <p>Só para entrar na conta e sincronizar a coleção entre aparelhos. Não vendemos dados e não usamos para publicidade. Os dados das cartas vêm da TCGdex; teu e-mail e coleção não vão para lá.</p>
+    <p>Para entrar na conta, sincronizar a coleção entre aparelhos, mostrar ofertas/matches de troca e proteger a conta (confirmação e recuperação de senha por e-mail, quando o envio estiver configurado). Não vendemos dados e não usamos para publicidade. Os dados das cartas vêm da TCGdex; teu e-mail e coleção não vão para lá.</p>
     <h2>Operadores</h2>
     <p>O app roda na <strong>Railway</strong> (hospedagem e banco de dados). Se tu entrares com <strong>Google</strong>, ele confirma tua identidade e e-mail para o login. Se assinares o Premium, o pagamento é processado pelo <strong>Mercado Pago</strong> — dados de cartão nunca passam por aqui; guardamos só o registro do pagamento confirmado (valor, plano e data), inclusive após a exclusão da conta, pelo prazo de obrigação fiscal. Logs técnicos do servidor (incl. endereço IP) ficam por tempo curto, só para segurança e diagnóstico.</p>
     <h2>Cookie</h2>
-    <p>Um único cookie de sessão (<code>cp_sessao</code>, httpOnly), para manter o login por até 30 dias. Sem cookie de rastreamento.</p>
+    <p>Cookie de sessão (<code>cp_sessao</code>, httpOnly), para manter o login por até 30 dias (sessão sem uso por 14 dias expira antes), e cookies temporários do login com Google e do desafio 2FA. Sem cookie de rastreamento.</p>
     <h2>Teus direitos</h2>
-    <p>Tu podes <strong>exportar tua coleção em CSV</strong> (em Planos, logado, em qualquer plano) e <strong>excluir a conta e todos os dados</strong> a qualquer momento em <a href="/entrar.html">Entrar → Excluir minha conta</a>. A exclusão apaga usuário, sessões, vínculos sociais e coleção do banco (o registro de pagamento, se houver, fica pelo prazo fiscal). Dúvidas sobre teus dados: <a href="mailto:contatomiguelwanzeler@gmail.com">contatomiguelwanzeler@gmail.com</a>.</p>
+    <p>Tu podes <strong>exportar teus dados</strong> (coleção em CSV em Planos e o pacote completo em JSON no Perfil, em qualquer plano), <strong>revogar sessões</strong>, apagar cidade/UF, ofertas e fichários, e <strong>excluir a conta e todos os dados</strong> a qualquer momento em <a href="/entrar.html">Entrar → Excluir minha conta</a>. A exclusão apaga usuário, sessões, 2FA, vínculos sociais, coleções, ofertas, propostas/sacolas, cidade/UF, alertas e fichários do banco (o registro de pagamento, se houver, fica pelo prazo fiscal; mensagens de propostas que tu enviaste somem junto). Dúvidas sobre teus dados: <a href="mailto:contatomiguelwanzeler@gmail.com">contatomiguelwanzeler@gmail.com</a>.</p>
   </section>
 </main>
 <footer>
@@ -40,6 +42,6 @@
 </footer>
 <script src="/js/comum.js"></script>
 <script src="/js/pagina.js"></script>
-<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/ferramentas.html"><span class="icone" aria-hidden="true">⚡</span>Ferramentas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
 </body>
 </html>

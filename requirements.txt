@@ -4,3 +4,4 @@ uvicorn==0.57.0
 httpx==0.29.0
 argon2-cffi==25.1.0
 PyJWT[crypto]==2.15.1
+cryptography==51.0.1  # cifra o segredo TOTP em repouso

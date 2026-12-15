@@ -46,12 +46,12 @@ GQL = {"data": {"cards": [
 ]}}
 CARTAS_PT = {
     "sv03.5-001": {"id": "sv03.5-001", "localId": "001", "name": "Bulbasaur",
-                   "rarity": "Common", "category": "Pokemon", "hp": 70,
+                   "rarity": "Common", "category": "Pokemon", "dexId": [1], "hp": 70,
                    "types": ["Grass"],
                    "image": "https://assets.tcgdex.net/pt/sv/sv03.5/001",
                    "set": {"id": "sv03.5", "name": "151"}},
     "sv03.5-002": {"id": "sv03.5-002", "localId": "002", "name": "Ivysaur",
-                   "rarity": "Uncommon",
+                   "rarity": "Uncommon", "category": "Pokemon", "dexId": [2],
                    "image": "https://assets.tcgdex.net/pt/sv/sv03.5/002",
                    "set": {"id": "sv03.5", "name": "151"}},
     "sv03.5-003": {"id": "sv03.5-003", "localId": "003", "name": "Venusaur ex",

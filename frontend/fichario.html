@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fichário compartilhado — Cartas Pocket</title>
+<meta name="description" content="Fichário virtual 3×3 de um colecionador: o que ele tem, o que falta e o que está pra troca.">
+<meta name="theme-color" content="#0b2117">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/ferramentas.html">Ferramentas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
+</header>
+<main>
+  <p class="secao-rotulo"><span class="chip pessego">Fichário · compartilhado</span></p>
+  <h1 id="titulo">Fichário</h1>
+  <p class="sub" id="resumo">Carregando…</p>
+  <p class="erro" id="erro" hidden></p>
+  <div class="acoes-conta">
+    <button type="button" class="botao-secundario" id="copiar-checklist">Copiar checklist do que falta</button>
+    <button type="button" class="botao-secundario" id="imprimir">Imprimir</button>
+  </div>
+  <div id="paginas"></div>
+</main>
+<footer>
+  <p>Fan app sem afiliação. Dados e imagens: TCGdex. Nenhum contato do dono aparece aqui.</p>
+</footer>
+<script src="/js/comum.js"></script>
+<script src="/js/fichario.js"></script>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/ferramentas.html"><span class="icone" aria-hidden="true">⚡</span>Ferramentas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
+</body>
+</html>

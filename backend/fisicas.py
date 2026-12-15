@@ -425,6 +425,7 @@ class ClienteFisicas(ClienteTCGdex):
             "numero": base.get("localId"),
             "raridade": base.get("rarity"),
             "categoria": base.get("category"),
+            "dex_id": base.get("dexId") or [],
             "hp": base.get("hp"),
             "tipos": base.get("types") or [],
             "ilustrador": base.get("illustrator"),
