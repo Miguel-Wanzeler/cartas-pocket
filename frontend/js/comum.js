@@ -7,12 +7,12 @@
 function sincronizarTema(eu) {
   try {
     const preview = sessionStorage.getItem("cp-tema-preview");
-    if (eu && eu.premium && eu.tema && eu.tema !== "floresta") {
+    if (eu && eu.premium && eu.tema && eu.tema !== "pokebola") {
       localStorage.setItem("cp-tema", eu.tema);
       if (!preview) document.documentElement.dataset.tema = eu.tema;
     } else {
       localStorage.removeItem("cp-tema");
-      if (!preview) delete document.documentElement.dataset.tema;
+      if (!preview) document.documentElement.dataset.tema = "pokebola";
     }
     if (preview) mostrarAvisoPreview(preview, !!(eu && eu.premium));
   } catch (e) {}
@@ -349,11 +349,17 @@ function formatarData(epochSegundos) {
    bloqueado pelo CSP script-src 'self', então é listener de verdade). */
 document.addEventListener("error", (evento) => {
   const img = evento.target;
-  if (img && img.tagName === "IMG" && img.closest(".carta")) {
+  if (!img || img.tagName !== "IMG") return;
+  // low.webp falhou: tenta high.webp antes de desistir.
+  if (img.dataset.fallback && img.src !== img.dataset.fallback) {
+    img.src = img.dataset.fallback;
+    delete img.dataset.fallback;
+    return;
+  }
+  if (img.closest(".carta, .bolso, .expansao")) {
     const aviso = document.createElement("div");
-    aviso.className = "detalhe";
-    aviso.style.padding = "2rem 0";
-    aviso.textContent = "imagem ainda não publicada";
+    aviso.className = "detalhe sem-imagem";
+    aviso.textContent = img.alt ? img.alt.replace(/^Carta /, "") : "imagem ainda não publicada";
     img.replaceWith(aviso);
   }
 }, true);
@@ -565,8 +571,11 @@ function formatarDataHora(valor) {
 
 function imagemCartaHTML(carta) {
   const url = carta.imagem_pequena || carta.imagem;
-  if (!url) return '<div class="detalhe sem-imagem">sem imagem</div>';
-  return `<img loading="lazy" src="${escapar(url)}" alt="Carta ${escapar(carta.nome || carta.id || "")}">`;
+  const nome = carta.nome || carta.id || "";
+  if (!url) return `<div class="detalhe sem-imagem">${escapar(nome)}<br><span>imagem ainda não publicada</span></div>`;
+  const fallback = carta.imagem && carta.imagem !== url
+    ? ` data-fallback="${escapar(carta.imagem)}"` : "";
+  return `<img loading="lazy" src="${escapar(url)}"${fallback} alt="Carta ${escapar(nome)}">`;
 }
 
 /* Cartão de carta física com todos os controles. Todo dado externo
