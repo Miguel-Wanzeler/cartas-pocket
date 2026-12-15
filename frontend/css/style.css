@@ -60,7 +60,7 @@ a{color:var(--claro1)}
 }
 .hero::before,.expansao::before,.painel::before,.cartao-login::before{
   content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
-  background:linear-gradient(118deg,rgba(255,255,255,.05) 0%,transparent 26%);
+  background:none;
 }
 .hero>*,.expansao>*,.cartao-login>*{position:relative;z-index:1}
 .aviso{background:rgba(220,232,198,.16);border:1px solid var(--borda-forte);color:var(--texto);border-radius:20px;padding:.8rem 1.05rem;margin:.9rem 0;font-weight:600;backdrop-filter:blur(12px)}
@@ -403,14 +403,14 @@ html[data-tema="pokebola"] body{
 }
 /* fundo variado: cartas de vários Pokémon espiando das bordas */
 html[data-tema="pokebola"] body::before{
-  opacity:.45;filter:none;z-index:0;
+  opacity:.62;filter:none;z-index:0;
   background:
-    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/230px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 42%/250px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/210px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/10/high.webp") left -60px top 8%/190px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/63/high.webp") right -50px top 48%/180px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base3/5/high.webp") left -50px bottom -60px/200px no-repeat;
+    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -34px top 54px/190px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -38px top 34%/210px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -30px bottom -34px/190px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/10/high.webp") left -28px top 6%/170px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/63/high.webp") right -26px top 58%/170px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base3/5/high.webp") left -30px bottom -30px/180px no-repeat;
 }
 /* Premium com favorito: fundo do tema sai, entram só cartas dele */
 body.favorito-ativo::before{background:none!important;opacity:0!important}
@@ -418,11 +418,11 @@ html[data-tema="pokebola"] body::after{background:radial-gradient(120% 90% at 50
 html[data-tema="pokebola"] .hero,html[data-tema="pokebola"] .expansao,
 html[data-tema="pokebola"] .carta,html[data-tema="pokebola"] .painel,
 html[data-tema="pokebola"] .cartao-login,html[data-tema="pokebola"] .instalar{
-  background:linear-gradient(160deg,rgba(35,36,42,.84),rgba(20,20,24,.88));
+  background:linear-gradient(160deg,rgba(35,36,42,.76),rgba(20,20,24,.80));
 }
 html[data-tema="pokebola"] .hero::before,html[data-tema="pokebola"] .expansao::before,
 html[data-tema="pokebola"] .painel::before,html[data-tema="pokebola"] .cartao-login::before{
-  background:linear-gradient(118deg,rgba(255,255,255,.04) 0%,transparent 22%);
+  background:none;
 }
 html[data-tema="pokebola"] header .logo{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.45)}
 html[data-tema="pokebola"] header .logo span{color:#ffe9e6}
@@ -499,7 +499,7 @@ html[data-tema="energia"] .cartao-login,html[data-tema="energia"] .instalar{
 }
 html[data-tema="energia"] .hero::before,html[data-tema="energia"] .expansao::before,
 html[data-tema="energia"] .painel::before,html[data-tema="energia"] .cartao-login::before{
-  background:linear-gradient(118deg,rgba(255,255,255,.04) 0%,transparent 22%);
+  background:none;
 }
 html[data-tema="energia"] .chip{background:rgba(6,18,43,.6);color:var(--secundario)}
 html[data-tema="energia"] .chip.pessego{background:linear-gradient(120deg,var(--claro1),var(--claro2));color:var(--tinta)}
