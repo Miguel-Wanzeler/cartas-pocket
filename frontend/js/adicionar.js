@@ -13,7 +13,7 @@ function desenhar() {
   const conteudo = document.getElementById("conteudo");
   document.getElementById("acoes-lote").hidden = !resultados.length;
   document.getElementById("contador").textContent = resultados.length
-    ? `${resultados.length} carta(s) encontrada(s) — toca no ＋ pra somar na coleção.`
+    ? `${escapar(resultados.length)} carta(s) encontrada(s) — toca no ＋ pra somar na coleção.`
     : "";
   if (!resultados.length) {
     conteudo.innerHTML = '<p class="sub">Nada encontrado com esse termo. Tenta o nome, o código (A1-001) ou só o número.</p>';
@@ -31,7 +31,7 @@ function desenhar() {
       <div class="detalhe">${escapar(c.expansao || "")} · ${formatarPontos(c.pontos)} pts</div>
       <div class="quantidade" role="group" aria-label="Quantidade que tenho de ${escapar(c.nome)}">
         <button type="button" class="qtd-btn" data-acao="menos" aria-label="Diminuir quantidade">−</button>
-        <span class="qtd-valor">${item.qtd}</span>
+        <span class="qtd-valor">${escapar(item.qtd)}</span>
         <button type="button" class="qtd-btn" data-acao="mais" aria-label="Adicionar uma cópia">＋</button>
       </div>
       <button type="button" class="botao-wish ${item.wish ? "ativo" : ""}" data-acao="wish">
@@ -124,7 +124,7 @@ async function iniciar() {
       definirQuantidade(c.id, itemDaCarta(colecao, c.id).qtd + 1);
     }
     const aviso = document.getElementById("aviso-lote");
-    aviso.textContent = `＋1 em ${resultados.length} carta(s). Confere no Perfil como ficou a pontuação. 💀`;
+    aviso.textContent = `＋1 em ${escapar(resultados.length)} carta(s). Confere no Perfil como ficou a pontuação. 💀`;
     aviso.hidden = false;
     desenhar();
   });

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import backend.contas as contas
 import backend.fisicas as fisicas
 import backend.main as main
+from backend import protecao_conta as protecao
 
 H = {"X-Cartas-Pocket": "1"}
 
@@ -130,7 +131,6 @@ def cliente(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTAS_POCKET_DB", str(tmp_path / "teste.db"))
     monkeypatch.delenv("CAMBIO_EUR_BRL", raising=False)
     monkeypatch.delenv("CAMBIO_USD_BRL", raising=False)
-    main._hits.clear()
     monkeypatch.setattr(main, "cliente_fisicas", fisicas.ClienteFisicas(
         dir_cache=tmp_path / "cache", transporte=transporte()))
     return TestClient(main.app)
@@ -141,6 +141,10 @@ def cadastrar(email="a@exemplo.com"):
     r = cliente.post("/api/cadastrar", headers=H,
                      json={"email": email, "senha": "senha-forte-123"})
     assert r.status_code == 200, r.text
+    uid = contas.autenticar(email, "senha-forte-123")
+    protecao.marcar_email_verificado(uid)
+    cliente.post("/api/entrar", headers=H,
+                 json={"email": email, "senha": "senha-forte-123"})
     return cliente
 
 

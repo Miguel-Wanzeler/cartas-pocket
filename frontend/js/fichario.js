@@ -3,7 +3,10 @@
 let _faltantes = [];
 
 async function iniciar() {
-  const token = new URLSearchParams(location.search).get("t") || "";
+  // Token no fragmento (#t=, não vai pra log); ?t= antigo ainda aceito.
+  const token = new URLSearchParams(location.hash.replace(/^#/, "")).get("t")
+    || new URLSearchParams(location.search).get("t") || "";
+  if (token) history.replaceState(null, "", location.pathname);
   const erro = document.getElementById("erro");
   try {
     const dados = await buscarJSON(
@@ -22,7 +25,7 @@ async function iniciar() {
         if (!(item.qtd > 0)) {
           return `<div class="bolso vazio"><div class="detalhe">#${escapar(carta.numero || "—")}</div><div class="nome">${escapar(carta.nome || carta.id)}</div><div class="detalhe">falta${item.wish ? " · ❤️ wishlist" : ""}</div></div>`;
         }
-        return `<div class="bolso tenho">${imagemCartaHTML(carta)}<div class="nome">${escapar(carta.nome || carta.id)}</div><div class="detalhe">#${escapar(carta.numero || "—")} · ×${item.qtd}${item.qtd_troca ? ` · ⇄ ${item.qtd_troca} pra troca` : ""}</div></div>`;
+        return `<div class="bolso tenho">${imagemCartaHTML(carta)}<div class="nome">${escapar(carta.nome || carta.id)}</div><div class="detalhe">#${escapar(carta.numero || "—")} · ×${escapar(item.qtd)}${item.qtd_troca ? ` · ⇄ ${escapar(item.qtd_troca)} pra troca` : ""}</div></div>`;
       }).join("");
       paginas.push(`<section class="pagina-fichario"><h2 class="titulo-secao">Página ${i / 9 + 1}</h2><div class="grade-fichario">${bolsos}</div></section>`);
     }

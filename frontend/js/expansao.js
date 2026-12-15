@@ -25,7 +25,7 @@ function desenharValeAbrir() {
   }
   const linhas = [...porRaridade.entries()]
     .sort((a, b) => b[1].faltam - a[1].faltam)
-    .map(([raridade, v]) => `<tr><td>${escapar(rotuloRaridade(raridade))}</td><td>${v.faltam} de ${v.total} faltando</td></tr>`)
+    .map(([raridade, v]) => `<tr><td>${escapar(rotuloRaridade(raridade))}</td><td>${escapar(v.faltam)} de ${escapar(v.total)} faltando</td></tr>`)
     .join("");
 
   // Estimativa simples e transparente: se cada carta do pacote fosse sorteada
@@ -43,15 +43,15 @@ function desenharValeAbrir() {
   else leitura = "Pouco vale: quase tudo que sair tende a ser repetida. Guarda a ampulheta pra outra expansão.";
 
   corpo.innerHTML = `
-    <p style="margin:.2rem 0"><span class="numero-grande">${r.unicas}/${cartas.length}</span>
-      <strong>(${r.pct}%)</strong> · faltam <strong>${faltam.length}</strong> cartas ·
-      ${r.copias} cópias · ❤️ ${r.wishlist} na wishlist</p>
-    <div class="barra"><div style="width:${r.pct}%"></div></div>
+    <p style="margin:.2rem 0"><span class="numero-grande">${escapar(r.unicas)}/${escapar(cartas.length)}</span>
+      <strong>(${escapar(r.pct)}%)</strong> · faltam <strong>${escapar(faltam.length)}</strong> cartas ·
+      ${escapar(r.copias)} cópias · ❤️ ${escapar(r.wishlist)} na wishlist</p>
+    <div class="barra"><div style="width:${escapar(r.pct)}%"></div></div>
     <p><strong>${leitura}</strong></p>
     <p class="sub">Estimativa simples (não é a probabilidade oficial do jogo, que sorteia por raridade e pacote):
-      tratando cada carta como sorteio uniforme entre as ${cartas.length} da expansão,
-      a chance de pelo menos 1 carta nova num pacote de 5 seria de ~<strong>${chanceNova}%</strong>
-      — conta: 1 − (${cartas.length - faltam.length}/${cartas.length})⁵.</p>
+      tratando cada carta como sorteio uniforme entre as ${escapar(cartas.length)} da expansão,
+      a chance de pelo menos 1 carta nova num pacote de 5 seria de ~<strong>${escapar(chanceNova)}%</strong>
+      — conta: 1 − (${cartas.length - faltam.length}/${escapar(cartas.length)})⁵.</p>
     <table><thead><tr><th>Raridade</th><th>O que falta</th></tr></thead><tbody>${linhas}</tbody></table>`;
   painel.hidden = false;
 }
@@ -75,7 +75,7 @@ function desenharCartas() {
   });
 
   document.getElementById("contador").textContent =
-    `Mostrando ${visiveis.length} de ${expansao.cartas.length} cartas`;
+    `Mostrando ${escapar(visiveis.length)} de ${escapar(expansao.cartas.length)} cartas`;
 
   document.getElementById("conteudo").innerHTML =
     '<div class="grade-cartas">' + visiveis.map((c) => {
@@ -91,7 +91,7 @@ function desenharCartas() {
         ${c.pacotes && c.pacotes.length ? `<div class="detalhe">Pacote: ${escapar(c.pacotes.join(", "))}</div>` : ""}
         <div class="quantidade" role="group" aria-label="Quantidade que tenho de ${escapar(c.nome)}">
           <button type="button" class="qtd-btn" data-acao="menos" aria-label="Diminuir quantidade">−</button>
-          <span class="qtd-valor">${item.qtd}</span>
+          <span class="qtd-valor">${escapar(item.qtd)}</span>
           <button type="button" class="qtd-btn" data-acao="mais" aria-label="Aumentar quantidade">+</button>
         </div>
         <button type="button" class="botao-wish ${item.wish ? "ativo" : ""}" data-acao="wish">

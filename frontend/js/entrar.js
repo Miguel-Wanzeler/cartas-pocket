@@ -34,7 +34,17 @@ async function acao(url) {
 }
 
 document.getElementById("btn-entrar").addEventListener("click", () => acao("/api/entrar"));
-document.getElementById("btn-cadastrar").addEventListener("click", () => acao("/api/cadastrar"));
+document.getElementById("btn-cadastrar").addEventListener("click", async () => {
+  // Cadastro responde genérico e NÃO loga direto (não enumera e-mail):
+  // mostra o aviso e a pessoa confirma o e-mail / entra com a senha.
+  mostrarErro(""); mostrarAviso("");
+  const email = document.getElementById("email").value.trim();
+  const senha = document.getElementById("senha").value;
+  try {
+    const dados = await enviarJSON("/api/cadastrar", "POST", { email, senha });
+    mostrarAviso(dados.detail || "Conta criada. Entra com tua senha.");
+  } catch (erro) { mostrarErro(erro.message); }
+});
 document.getElementById("senha").addEventListener("keydown", (e) => {
   if (e.key === "Enter") acao("/api/entrar");
 });
@@ -50,6 +60,11 @@ document.getElementById("btn-excluir").addEventListener("click", async () => {
       : { email: confirmacao, senha: "" });
     location.href = "/";
   } catch (erro) {
+    if (erro.reautenticacao) {
+      location.href = "/api/auth/google?reauth=" +
+        encodeURIComponent(erro.reautenticacao);
+      return;
+    }
     mostrarErro(erro.message);
   }
 });
@@ -66,7 +81,7 @@ document.getElementById("btn-excluir").addEventListener("click", async () => {
         campo.type = "email";
         campo.autocomplete = "off";
         campo.closest("label").childNodes[0].textContent =
-          "Digita o e-mail da conta para confirmar ";
+          "Digita o e-mail da conta (vai pedir login Google de novo) ";
       }
     } catch { /* mantém o campo de senha visível */ }
   }

@@ -7,7 +7,6 @@ from backend import contas
 @pytest.fixture()
 def cliente(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTAS_POCKET_DB", str(tmp_path / "teste.db"))
-    main._hits.clear()
     return TestClient(main.app)
 
 H = {"X-Cartas-Pocket": "1"}
@@ -15,6 +14,8 @@ H = {"X-Cartas-Pocket": "1"}
 def _cliente(c, email, premium=False):
     r = c.post("/api/cadastrar", json={"email": email, "senha": "senha-forte-123"}, headers=H)
     assert r.status_code in (200, 201), r.text
+    c.post("/api/entrar", json={"email": email, "senha": "senha-forte-123"},
+           headers=H)
     if premium:
         # concede premium direto no banco de teste
         import sqlite3, time, os
@@ -72,7 +73,7 @@ def test_tema_energia_no_css_e_planos():
 def test_tema_persiste_na_navegacao():
     # Bug: ?tema=pokebola pintava só aquela página; navegar voltava ao verde
     tema = open("frontend/js/tema.js").read()
-    assert 'sessionStorage.setItem("cp-tema-preview", pedido)' in tema  # preview persiste na sessão
+    assert 'JSON.stringify({ tema: pedido, desde: Date.now() })' in tema  # preview com prazo
     assert 'localStorage.getItem("cp-tema")' in tema          # páginas seguintes leem
     assert '"pokebola"' in tema and '"energia"' in tema and '"clareira"' in tema
     import glob

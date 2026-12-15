@@ -25,10 +25,10 @@ function desenharResumoExpansao() {
   const total = expansaoFisica.total_cartas || expansaoFisica.cartas.length;
   const pct = percentual(unicas, total);
   alvo.innerHTML = `<section class="painel">
-    <p style="margin:.2rem 0"><span class="numero-grande">${unicas}/${total}</span>
-      <strong>(${pct}%)</strong> · faltam <strong>${Math.max(0, total - unicas)}</strong> ·
-      ${copias} cópias · ❤️ ${wishlist} na wishlist · ⇄ ${paraTroca} pra troca</p>
-    <div class="barra"><div style="width:${pct}%"></div></div>
+    <p style="margin:.2rem 0"><span class="numero-grande">${escapar(unicas)}/${escapar(total)}</span>
+      <strong>(${escapar(pct)}%)</strong> · faltam <strong>${Math.max(0, total - unicas)}</strong> ·
+      ${escapar(copias)} cópias · ❤️ ${escapar(wishlist)} na wishlist · ⇄ ${paraTroca} pra troca</p>
+    <div class="barra"><div style="width:${escapar(pct)}%"></div></div>
     ${paraTroca ? '<p class="sub" style="margin:.6rem 0 0">Tem repetida marcada: <a href="/trocas.html">publica pra troca</a>.</p>' : ""}
   </section>`;
 }
@@ -49,7 +49,7 @@ function desenharCartasFisicas() {
     return true;
   });
   document.getElementById("contador").textContent =
-    `Mostrando ${visiveis.length} de ${expansaoFisica.cartas.length} cartas`;
+    `Mostrando ${escapar(visiveis.length)} de ${escapar(expansaoFisica.cartas.length)} cartas`;
   const conteudo = document.getElementById("conteudo");
   conteudo.innerHTML = visiveis.length
     ? '<div class="grade-cartas">' + visiveis.map((c) =>
@@ -79,7 +79,7 @@ async function iniciar() {
     document.title = `${expansaoFisica.nome || expansaoFisica.id} (física) — Cartas Pocket`;
     document.getElementById("titulo").textContent = expansaoFisica.nome || expansaoFisica.id;
     document.getElementById("subtitulo").textContent =
-      `${expansaoFisica.id} · ${expansaoFisica.total_cartas || expansaoFisica.cartas.length} cartas físicas. ` +
+      `${escapar(expansaoFisica.id)} · ${expansaoFisica.total_cartas || expansaoFisica.cartas.length} cartas físicas. ` +
       "Usa +/− pra marcar quantas tu tem, ajusta condição e idioma, ❤️ pra wishlist, ⇄ pra repetida de troca e toca em preço pra ver a referência.";
     for (const id of ["busca", "filtro-colecao"]) {
       document.getElementById(id).addEventListener("input", desenharCartasFisicas);

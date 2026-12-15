@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import backend.contas as contas
 import backend.main as main
 import backend.pagamentos as pagamentos
+from backend import protecao_conta as protecao
 
 H = {"X-Cartas-Pocket": "1"}
 
@@ -20,13 +21,18 @@ def cliente(tmp_path, monkeypatch):
                   "CARTAS_POCKET_BASE_URL", "PREMIUM_MENSAL_CENTAVOS",
                   "PREMIUM_ANUAL_CENTAVOS", "WISHLIST_LIMITE_GRATIS"):
         monkeypatch.delenv(chave, raising=False)
-    main._hits.clear()
     return TestClient(main.app)
 
 
 def cadastrar(cliente, email="miguel@exemplo.com"):
-    return cliente.post("/api/cadastrar", headers=H,
-                        json={"email": email, "senha": "senha-forte-123"})
+    r = cliente.post("/api/cadastrar", headers=H,
+                     json={"email": email, "senha": "senha-forte-123"})
+    uid = contas.autenticar(email, "senha-forte-123")
+    if uid:
+        protecao.marcar_email_verificado(uid)
+    cliente.post("/api/entrar", headers=H,
+                 json={"email": email, "senha": "senha-forte-123"})
+    return r
 
 
 def test_planos_renderizam_valores(cliente):
@@ -87,6 +93,7 @@ def _configurar_mp(monkeypatch):
     monkeypatch.setenv("MERCADO_PAGO_ACCESS_TOKEN", "token-teste")
     monkeypatch.setenv("MERCADO_PAGO_WEBHOOK_SECRET", "segredo-webhook")
     monkeypatch.setenv("CARTAS_POCKET_BASE_URL", "https://exemplo.test")
+    monkeypatch.setenv("MERCADO_PAGO_COLLECTOR_ID", "123456")
 
 
 def _assinatura(data_id, segredo="segredo-webhook", ts=None, req="req-1"):
@@ -102,7 +109,7 @@ def test_webhook_valido_ativa_e_invalido_recusa(cliente, monkeypatch):
     usuario_id = contas.autenticar("miguel@exemplo.com", "senha-forte-123")
     monkeypatch.setattr(pagamentos, "buscar_pagamento", lambda pid: {
         "status": "approved", "transaction_amount": 9.90,
-        "currency_id": "BRL",
+        "currency_id": "BRL", "collector_id": 123456,
         "external_reference": f"{usuario_id}:mensal",
     })
     corpo = {"type": "payment", "data": {"id": "12345"}}
@@ -122,7 +129,7 @@ def test_webhook_pagamento_nao_aprovado_nao_libera(cliente, monkeypatch):
     usuario_id = contas.autenticar("miguel@exemplo.com", "senha-forte-123")
     monkeypatch.setattr(pagamentos, "buscar_pagamento", lambda pid: {
         "status": "pending", "transaction_amount": 79.90,
-        "currency_id": "BRL",
+        "currency_id": "BRL", "collector_id": 123456,
         "external_reference": f"{usuario_id}:anual"})
     r = cliente.post("/api/premium/webhook",
                      json={"type": "payment", "data": {"id": "999"}},

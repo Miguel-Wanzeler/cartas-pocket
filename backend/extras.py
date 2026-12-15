@@ -8,6 +8,7 @@ passado inventado.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import threading
@@ -21,6 +22,9 @@ UFS = {"AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT",
        "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO",
        "RR", "SC", "SP", "SE", "TO"}
 LIMITE_OFERTAS_GRATIS = 5
+# Troca de cidade declarada: 1x a cada 30 dias. Sem isto, grátis
+# "viajava" trocando a cidade pra ver match do Brasil todo.
+COOLDOWN_CIDADE_SEGUNDOS = 30 * 86400
 STATUS_SACOLA = ("pendente", "em_negociacao", "aceita", "recusada",
                  "encerrada")
 
@@ -102,6 +106,27 @@ def _conn():
                     PRIMARY KEY (sacola_id, lado, carta_id)
                 );
             """)
+            colunas_local = {c["name"] for c in conn.execute(
+                "PRAGMA table_info(perfil_local)")}
+            if "atualizado_em" not in colunas_local:
+                conn.execute("ALTER TABLE perfil_local ADD COLUMN "
+                             "atualizado_em INTEGER")
+            colunas_f = {c["name"] for c in conn.execute(
+                "PRAGMA table_info(ficharios)")}
+            if "token_eh_hash" not in colunas_f:
+                conn.execute("ALTER TABLE ficharios ADD COLUMN "
+                             "token_eh_hash INTEGER NOT NULL DEFAULT 0")
+            # Migração: token de fichário antigo em texto puro vira
+            # SHA-256 no banco (link antigo continua funcionando: a
+            # consulta pública hasheia o token apresentado).
+            for r in conn.execute(
+                    "SELECT id, token FROM ficharios "
+                    "WHERE token_eh_hash = 0").fetchall():
+                conn.execute(
+                    "UPDATE ficharios SET token = ?, token_eh_hash = 1 "
+                    "WHERE id = ?",
+                    (hashlib.sha256(r["token"].encode()).hexdigest(),
+                     r["id"]))
             conn.commit()
             _preparados.add(caminho)
     return conn
@@ -130,10 +155,26 @@ def definir_local(usuario_id: int, cidade: str, uf: str) -> dict:
         raise ExtraInvalido("Escolhe também o estado (UF) da tua cidade.")
     conn = _conn()
     try:
+        atual = conn.execute(
+            "SELECT cidade, uf, atualizado_em FROM perfil_local "
+            "WHERE usuario_id = ?", (usuario_id,)).fetchone()
+        if atual and (atual["cidade"], atual["uf"]) == (cidade, uf):
+            return {"cidade": cidade, "uf": uf}
+        agora = int(time.time())
+        if atual and atual["atualizado_em"] and \
+                agora - atual["atualizado_em"] < COOLDOWN_CIDADE_SEGUNDOS:
+            dias = (COOLDOWN_CIDADE_SEGUNDOS
+                    - (agora - atual["atualizado_em"])) // 86400 + 1
+            raise ExtraInvalido(
+                "Cidade declarada só muda a cada 30 dias (pra match "
+                f"perto ser de verdade). Tenta de novo em {dias} dia(s) "
+                "ou confere se digitou certo.")
         conn.execute(
-            "INSERT INTO perfil_local (usuario_id, cidade, uf) VALUES (?, ?, ?) "
+            "INSERT INTO perfil_local (usuario_id, cidade, uf, "
+            "atualizado_em) VALUES (?, ?, ?, ?) "
             "ON CONFLICT(usuario_id) DO UPDATE SET cidade = excluded.cidade, "
-            "uf = excluded.uf", (usuario_id, cidade, uf))
+            "uf = excluded.uf, atualizado_em = excluded.atualizado_em",
+            (usuario_id, cidade, uf, agora))
         conn.commit()
         return {"cidade": cidade, "uf": uf}
     finally:
@@ -168,15 +209,23 @@ def matches(usuario_id: int) -> dict:
         cidade = local["cidade"] if local else ""
         uf = local["uf"] if local else ""
         rows = conn.execute("""
-            SELECT o.*, pl.cidade AS dono_cidade, pl.uf AS dono_uf
+            SELECT o.*, pl.cidade AS dono_cidade, pl.uf AS dono_uf,
+                   (u.premium_ate IS NOT NULL AND u.premium_ate > ?)
+                       AS dono_premium,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY o.usuario_id
+                       ORDER BY o.criado_em DESC, o.id DESC) AS posicao
             FROM ofertas o
+            JOIN usuarios u ON u.id = o.usuario_id
             JOIN colecao_fisica cf
               ON cf.carta_id = o.carta_id AND cf.usuario_id = ?
              AND cf.wish = 1
             LEFT JOIN perfil_local pl ON pl.usuario_id = o.usuario_id
             WHERE o.ativo = 1 AND o.usuario_id != ?
-            ORDER BY o.criado_em DESC, o.id DESC LIMIT 100
-        """, (usuario_id, usuario_id)).fetchall()
+            ORDER BY o.criado_em DESC, o.id DESC LIMIT 200
+        """, (int(time.time()), usuario_id, usuario_id)).fetchall()
+        rows = [r for r in rows if r["dono_premium"]
+                or r["posicao"] <= LIMITE_OFERTAS_GRATIS][:100]
         resultado, fora = [], 0
         for r in rows:
             perto = bool(cidade and uf and r["dono_uf"] == uf
@@ -190,7 +239,11 @@ def matches(usuario_id: int) -> dict:
                 "qtd": r["qtd"], "condicao": r["condicao"],
                 "idioma": r["idioma"], "procura_texto": r["procura_texto"],
                 "criado_em": r["criado_em"],
-                "cidade": r["dono_cidade"] or "", "uf": r["dono_uf"] or "",
+                # Cidade exata só quando é a MESMA do usuário (perto);
+                # senão só a UF — localização alheia não vira vitrine.
+                "cidade": (r["dono_cidade"] or "") if perto else "",
+                "uf": r["dono_uf"] or "",
+                "dono_premium": bool(r["dono_premium"]),
                 "perto": perto, "mesmo_estado": mesmo_estado,
             })
         return {"matches": resultado, "premium": premium,
@@ -289,6 +342,12 @@ def historico_colecao(usuario_id: int, quantidades: dict,
                     "desde": anteriores[-1]["dia"]}
         movimentos = []
         for carta_id, pontos in por_carta.items():
+            if not premium and dias:
+                # Altas/baixas do grátis só dentro dos 30 dias que ele
+                # vê — movimento antigo é detalhe Premium.
+                limite_mov = (date.fromisoformat(dias[-1])
+                              - timedelta(days=30)).isoformat()
+                pontos = [pt for pt in pontos if pt[0] >= limite_mov]
             if len(pontos) >= 2 and pontos[0][1]:
                 de, para = pontos[0][1], pontos[-1][1]
                 movimentos.append({
@@ -390,15 +449,19 @@ def criar_fichario(usuario_id: int, titulo: str, expansao_id: str) -> dict:
             raise ExtraInvalido(
                 "Plano grátis tem 1 fichário compartilhável. Premium "
                 "libera vários — vê em /planos.html")
-        token = secrets.token_urlsafe(12)
+        # Token forte, guardado só como SHA-256. A URL usa fragmento
+        # (#t=): não vai pro servidor nem pra log de acesso.
+        token = secrets.token_urlsafe(24)
         cur = conn.execute(
-            "INSERT INTO ficharios (token, usuario_id, titulo, expansao_id, "
-            "publico, criado_em) VALUES (?, ?, ?, ?, 1, ?)",
-            (token, usuario_id, titulo, expansao_id, int(time.time())))
+            "INSERT INTO ficharios (token, token_eh_hash, usuario_id, "
+            "titulo, expansao_id, publico, criado_em) "
+            "VALUES (?, 1, ?, ?, ?, 1, ?)",
+            (hashlib.sha256(token.encode()).hexdigest(), usuario_id,
+             titulo, expansao_id, int(time.time())))
         conn.commit()
         return {"id": cur.lastrowid, "token": token, "titulo": titulo,
                 "expansao_id": expansao_id,
-                "url": f"/fichario.html?t={token}"}
+                "url": f"/fichario.html#t={token}"}
     finally:
         conn.close()
 
@@ -406,9 +469,10 @@ def criar_fichario(usuario_id: int, titulo: str, expansao_id: str) -> dict:
 def meus_ficharios(usuario_id: int) -> list[dict]:
     conn = _conn()
     try:
-        return [{"id": r["id"], "token": r["token"], "titulo": r["titulo"],
-                 "expansao_id": r["expansao_id"],
-                 "url": f"/fichario.html?t={r['token']}"}
+        # Sem token/url: no banco só há o hash, o link aparece uma vez
+        # na criação (perdeu, apaga e cria outro).
+        return [{"id": r["id"], "titulo": r["titulo"],
+                 "expansao_id": r["expansao_id"], "publico": bool(r["publico"])}
                 for r in conn.execute(
                     "SELECT * FROM ficharios WHERE usuario_id = ? "
                     "ORDER BY criado_em DESC", (usuario_id,)).fetchall()]
@@ -421,11 +485,22 @@ def fichario_publico(token: str) -> dict:
     fisicas.ler_colecao(0)
     conn = _conn()
     try:
+        token_hash = hashlib.sha256(
+            str(token or "")[:128].encode()).hexdigest()
         row = conn.execute(
             "SELECT * FROM ficharios WHERE token = ? AND publico = 1",
-            (str(token or "")[:64],)).fetchone()
+            (token_hash,)).fetchone()
         if not row:
             raise ExtraNaoEncontrado
+        if not _premium_conn(conn, row["usuario_id"]):
+            # Premium expirou: só o fichário mais recente continua
+            # público (grátis = 1); os outros voltam se renovar.
+            mais_recente = conn.execute(
+                "SELECT id FROM ficharios WHERE usuario_id = ? "
+                "ORDER BY criado_em DESC, id DESC LIMIT 1",
+                (row["usuario_id"],)).fetchone()
+            if not mais_recente or mais_recente["id"] != row["id"]:
+                raise ExtraNaoEncontrado
         itens = conn.execute(
             "SELECT carta_id, SUM(qtd) AS qtd, MAX(wish) AS wish, "
             "SUM(qtd_troca) AS qtd_troca FROM colecao_fisica "
@@ -472,28 +547,38 @@ def criar_sacola(usuario_id: int, oferta_ids: list, ofereco: list,
         ofertas = conn.execute(
             f"SELECT * FROM ofertas WHERE id IN ({marcas}) AND ativo = 1",
             oferta_ids).fetchall()
+        # Erro GENÉRICO idêntico p/ oferta inexistente/removida, donos
+        # diferentes, própria oferta e sacola já aberta: a resposta
+        # não pode virar oráculo de vínculo entre ofertas/donos.
+        generico = ExtraInvalido(
+            "Não deu pra montar essa sacola com essas ofertas. "
+            "Confere se são ofertas ativas de uma pessoa só e se tu "
+            "já não tem uma sacola aberta com ela.")
         if len(ofertas) != len(oferta_ids):
             conn.rollback()
-            raise ExtraNaoEncontrado
+            raise generico
         donos = {o["usuario_id"] for o in ofertas}
         if len(donos) != 1:
             conn.rollback()
-            raise ExtraInvalido("A sacola é de uma pessoa só: escolhe "
-                                "ofertas do mesmo colecionador.")
+            raise generico
         dono_id = donos.pop()
         if dono_id == usuario_id:
             conn.rollback()
-            raise ExtraInvalido("Não dá pra montar sacola nas tuas "
-                                "próprias ofertas.")
+            raise generico
+        # Oferta fora do limite grátis do dono (Premium expirado)
+        # também não entra.
+        from backend import trocas as _trocas
+        if any(not _trocas._dentro_do_limite_conn(conn, o)
+               for o in ofertas):
+            conn.rollback()
+            raise generico
         pendente = conn.execute(
             "SELECT id FROM sacolas WHERE de_usuario = ? AND dono_id = ? "
             "AND status IN ('pendente', 'em_negociacao')",
             (usuario_id, dono_id)).fetchone()
         if pendente:
             conn.rollback()
-            raise ExtraInvalido("Tu já tem uma sacola aberta com essa "
-                                "pessoa. Espera a resposta ou encerra a "
-                                "anterior.")
+            raise generico
         agora = int(time.time())
         cur = conn.execute(
             "INSERT INTO sacolas (de_usuario, dono_id, mensagem, status, "

@@ -8,6 +8,7 @@ import backend.contas as contas
 import backend.extras as extras
 import backend.fisicas as fisicas
 import backend.main as main
+from backend import protecao_conta as protecao
 from tests.test_fisicas import H, transporte
 
 
@@ -16,7 +17,6 @@ def cliente(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTAS_POCKET_DB", str(tmp_path / "teste.db"))
     monkeypatch.delenv("CAMBIO_EUR_BRL", raising=False)
     monkeypatch.delenv("CAMBIO_USD_BRL", raising=False)
-    main._hits.clear()
     monkeypatch.setattr(main, "cliente_fisicas", fisicas.ClienteFisicas(
         dir_cache=tmp_path / "cache", transporte=transporte()))
     return TestClient(main.app)
@@ -27,6 +27,10 @@ def cadastrar(email):
     r = c.post("/api/cadastrar", headers=H,
                json={"email": email, "senha": "senha-forte-123"})
     assert r.status_code == 200, r.text
+    uid = contas.autenticar(email, "senha-forte-123")
+    protecao.marcar_email_verificado(uid)  # simula confirmação feita
+    c.post("/api/entrar", headers=H,
+           json={"email": email, "senha": "senha-forte-123"})
     return c
 
 
@@ -75,6 +79,14 @@ def test_match_cidade_gratis_e_brasil_premium(cliente):
     assert [m["oferta_id"] for m in dados["matches"]] == [oferta["id"]]
     assert dados["matches"][0]["perto"] is True
     assert "email" not in str(dados)
+    # Troca de cidade tem cooldown de 30 dias (anti "viagem" grátis).
+    r = eu.put("/api/perfil/local", headers=H,
+               json={"cidade": "São Paulo", "uf": "SP"})
+    assert r.status_code == 422 and "30 dias" in r.json()["detail"]
+    conn = contas.conectar()
+    conn.execute("UPDATE perfil_local SET atualizado_em = "
+                 "atualizado_em - 31 * 86400")
+    conn.commit(); conn.close()
     # Outra cidade + premium: Brasil todo.
     eu.put("/api/perfil/local", headers=H,
            json={"cidade": "São Paulo", "uf": "SP"})
@@ -82,6 +94,8 @@ def test_match_cidade_gratis_e_brasil_premium(cliente):
     premium("eu@exemplo.com")
     dados = eu.get("/api/trocas/match").json()
     assert len(dados["matches"]) == 1 and dados["matches"][0]["perto"] is False
+    assert dados["matches"][0]["cidade"] == ""  # só UF fora da cidade
+    assert dados["matches"][0]["uf"] == "RJ"
     assert eu.put("/api/perfil/local", headers=H,
                   json={"cidade": "X", "uf": "ZZ"}).status_code == 422
 

@@ -4,7 +4,11 @@ Valores de trabalho, editáveis por env:
   PREMIUM_MENSAL_CENTAVOS=990   (R$ 9,90/mês)
   PREMIUM_ANUAL_CENTAVOS=7990   (R$ 79,90/ano)
 Pagamento só ativa com MERCADO_PAGO_ACCESS_TOKEN +
-MERCADO_PAGO_WEBHOOK_SECRET + CARTAS_POCKET_BASE_URL (HTTPS).
+MERCADO_PAGO_WEBHOOK_SECRET + MERCADO_PAGO_COLLECTOR_ID (o id do
+recebedor é conferido no webhook — sem ele, pagamento de outra conta
+MP com a mesma referência não pode creditar) + CARTAS_POCKET_BASE_URL
+(HTTPS). O valor é congelado num pedido no checkout; o webhook
+confere contra o pedido, não contra o preço atual do plano.
 Sem isso, "Assinar" responde pagamento em breve — nada é simulado
 e premium nunca é liberado pelo botão.
 """
@@ -13,8 +17,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -56,22 +61,49 @@ def planos_publicos() -> list[dict]:
 def _cfg() -> dict | None:
     token = os.environ.get("MERCADO_PAGO_ACCESS_TOKEN", "").strip()
     segredo = os.environ.get("MERCADO_PAGO_WEBHOOK_SECRET", "").strip()
+    coletor = os.environ.get("MERCADO_PAGO_COLLECTOR_ID", "").strip()
     base = os.environ.get("CARTAS_POCKET_BASE_URL", "").strip().rstrip("/")
-    if not (token and segredo and base.startswith("https://")):
+    if not (token and segredo and coletor
+            and base.startswith("https://")):
         return None
-    return {"token": token, "segredo": segredo, "base": base}
+    return {"token": token, "segredo": segredo, "base": base,
+            "coletor": coletor}
 
 
 def configurado() -> bool:
     return _cfg() is not None
 
 
+_HOST_CHECKOUT_RE = re.compile(
+    r"^(?:[a-z0-9-]+\.)?mercadopago\.(?:com\.br|com|com\.mx|"
+    r"com\.ar|com\.co|com\.pe|com\.uy|cl)$")
+
+
+def url_checkout_valida(url) -> bool:
+    """Redirect de checkout só para host oficial do Mercado Pago em
+    HTTPS — resposta adulterada da API não manda o usuário para
+    phishing com a nossa cara."""
+    try:
+        partes = urlparse(str(url or ""))
+    except ValueError:
+        return False
+    return (partes.scheme == "https"
+            and bool(_HOST_CHECKOUT_RE.match(partes.hostname or ""))
+            and not partes.username and not partes.password)
+
+
 def criar_checkout(usuario_id: int, email: str, plano: str) -> str:
-    """Cria preferência no Mercado Pago e devolve a URL de checkout."""
+    """Cria preferência no Mercado Pago e devolve a URL de checkout.
+    O pedido (plano+valor) fica congelado no banco e o id dele é o
+    external_reference: mudança de preço depois não rejeita nem
+    barateia pagamento já iniciado."""
+    from backend import contas
     cfg = _cfg()
     if not cfg or plano not in PLANOS:
         raise PagamentoIndisponivel
     info = PLANOS[plano]
+    valor = preco_centavos(plano)
+    pedido_id = contas.criar_pedido_premium(usuario_id, plano, valor)
     try:
         r = httpx.post(
             f"{MP_API}/checkout/preferences", timeout=15,
@@ -80,11 +112,11 @@ def criar_checkout(usuario_id: int, email: str, plano: str) -> str:
                 "items": [{
                     "title": f"Cartas Pocket {info['rotulo']}",
                     "quantity": 1,
-                    "unit_price": preco_centavos(plano) / 100,
+                    "unit_price": valor / 100,
                     "currency_id": "BRL",
                 }],
                 "payer": {"email": email},
-                "external_reference": f"{usuario_id}:{plano}",
+                "external_reference": pedido_id,
                 "notification_url": f"{cfg['base']}/api/premium/webhook",
                 "back_urls": {
                     "success": f"{cfg['base']}/planos.html?pagamento=ok",
@@ -97,7 +129,7 @@ def criar_checkout(usuario_id: int, email: str, plano: str) -> str:
         url = r.json().get("init_point")
     except (httpx.HTTPError, ValueError) as exc:
         raise PagamentoIndisponivel from exc
-    if not url:
+    if not url_checkout_valida(url):
         raise PagamentoIndisponivel
     return url
 
@@ -128,19 +160,28 @@ def validar_assinatura_webhook(headers, data_id: str) -> None:
         raise WebhookInvalido
 
 
-def conferir_pagamento(pagamento: dict, plano: str) -> int:
-    """Confere valor/moeda (e coletor, se configurado) contra o plano.
-    Retorna o valor em centavos; levanta WebhookInvalido se divergir."""
+def conferir_pagamento(pagamento: dict, plano: str,
+                       valor_esperado_centavos: int | None = None) -> int:
+    """Confere valor/moeda/coletor contra o PEDIDO congelado (ou o
+    preço atual, só p/ referência legada). Tolerância segura: aceita
+    pagamento maior (não prejudica) e diferença coberta por cupom do
+    próprio Mercado Pago (coupon_amount) ou de até 1 centavo de
+    arredondamento — desconto arbitrário sem cupom não credita.
+    Retorna o valor pago em centavos."""
+    esperado = (valor_esperado_centavos if valor_esperado_centavos
+                is not None else preco_centavos(plano))
     try:
         valor_centavos = round(float(pagamento.get("transaction_amount")) * 100)
+        cupom_centavos = round(
+            float(pagamento.get("coupon_amount") or 0) * 100)
     except (TypeError, ValueError):
         raise WebhookInvalido
-    if valor_centavos != preco_centavos(plano):
+    if valor_centavos + max(0, cupom_centavos) < esperado - 1:
         raise WebhookInvalido
     if pagamento.get("currency_id") not in (None, "BRL"):
         raise WebhookInvalido
     coletor = os.environ.get("MERCADO_PAGO_COLLECTOR_ID", "").strip()
-    if coletor and str(pagamento.get("collector_id") or "") != coletor:
+    if not coletor or str(pagamento.get("collector_id") or "") != coletor:
         raise WebhookInvalido
     return valor_centavos
 

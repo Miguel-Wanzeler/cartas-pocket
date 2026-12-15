@@ -110,13 +110,28 @@ def _preparar(conn: sqlite3.Connection) -> None:
             PRIMARY KEY (usuario_id, carta_id)
         );
         CREATE TABLE IF NOT EXISTS pagamentos_processados (
-            -- Idempotência do webhook: cada payment_id credita uma vez só.
-            -- Sem FK de propósito: o registro fica mesmo se a conta sumir.
+            -- Idempotência do webhook: cada payment_id credita uma vez só
+            -- e estorno/chargeback revoga uma vez só (status alterna
+            -- creditado/revogado sem creditar/debitar em dobro).
             pagamento_id TEXT PRIMARY KEY,
             usuario_id INTEGER NOT NULL,
             plano TEXT NOT NULL,
             valor_centavos INTEGER NOT NULL,
-            processado_em INTEGER NOT NULL
+            processado_em INTEGER NOT NULL,
+            dias INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'creditado',
+            revogado_em INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS pedidos_premium (
+            -- Pedido congelado no checkout: o webhook confere o valor
+            -- contra ESTE preço (não o preço atual do plano, que pode
+            -- ter mudado entre checkout e pagamento).
+            id TEXT PRIMARY KEY,
+            usuario_id INTEGER NOT NULL
+                REFERENCES usuarios(id) ON DELETE CASCADE,
+            plano TEXT NOT NULL,
+            valor_centavos INTEGER NOT NULL,
+            criado_em INTEGER NOT NULL
         );
         """
     )
@@ -159,6 +174,14 @@ def _preparar(conn: sqlite3.Connection) -> None:
                          ("agente", "TEXT")):
         if coluna not in colunas_s:
             conn.execute(f"ALTER TABLE sessoes ADD COLUMN {coluna} {tipo}")
+    colunas_p = {c["name"] for c in conn.execute(
+        "PRAGMA table_info(pagamentos_processados)").fetchall()}
+    for coluna, tipo in (("dias", "INTEGER NOT NULL DEFAULT 0"),
+                         ("status", "TEXT NOT NULL DEFAULT 'creditado'"),
+                         ("revogado_em", "INTEGER")):
+        if coluna not in colunas_p:
+            conn.execute(
+                f"ALTER TABLE pagamentos_processados ADD COLUMN {coluna} {tipo}")
     conn.commit()
 
 
@@ -172,11 +195,14 @@ def senha_valida(senha: str) -> bool:
 
 def criar_usuario(email: str, senha: str) -> int | None:
     """Retorna o id, ou None se o e-mail já tiver conta."""
+    # Hash ANTES de tentar inserir: e-mail já cadastrado gasta o mesmo
+    # tempo que cadastro novo (resposta genérica não vaza por timing).
+    senha_hash = _hasher.hash(senha)
     conn = conectar()
     try:
         cur = conn.execute(
             "INSERT INTO usuarios (email, senha_hash, criado_em) VALUES (?, ?, ?)",
-            (email.lower(), _hasher.hash(senha), int(time.time())),
+            (email.lower(), senha_hash, int(time.time())),
         )
         conn.commit()
         return cur.lastrowid
@@ -317,6 +343,11 @@ def excluir_usuario(usuario_id: int) -> None:
             protecao_conta.limpar_usuario(conn, usuario_id)
         except Exception:
             pass
+        # Pagamento/pedido não sobrevive à exclusão da conta (LGPD).
+        for tabela in ("pagamentos_processados", "pedidos_premium"):
+            if tabela in tabelas:
+                conn.execute(
+                    f"DELETE FROM {tabela} WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM identidades WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM colecao WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM sessoes WHERE usuario_id = ?", (usuario_id,))
@@ -383,27 +414,69 @@ def ativar_premium(usuario_id: int, dias: int) -> int:
         conn.close()
 
 
+def criar_pedido_premium(usuario_id: int, plano: str,
+                          valor_centavos: int) -> str:
+    """Congela plano+valor do checkout; o id (aleatório) vira o
+    external_reference no Mercado Pago."""
+    pedido_id = secrets.token_urlsafe(24)
+    conn = conectar()
+    try:
+        conn.execute(
+            "INSERT INTO pedidos_premium (id, usuario_id, plano, "
+            "valor_centavos, criado_em) VALUES (?, ?, ?, ?, ?)",
+            (pedido_id, usuario_id, plano, int(valor_centavos),
+             int(time.time())))
+        conn.commit()
+        return pedido_id
+    finally:
+        conn.close()
+
+
+def obter_pedido_premium(pedido_id: str) -> dict | None:
+    conn = conectar()
+    try:
+        row = conn.execute(
+            "SELECT * FROM pedidos_premium WHERE id = ?",
+            (str(pedido_id or "")[:128],)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
 def processar_pagamento(pagamento_id: str, usuario_id: int, plano: str,
                         dias: int, valor_centavos: int) -> dict:
     """Credita Premium uma única vez por payment_id, na mesma transação
     do registro — retentativa/replay do webhook não credita de novo.
+    Se o pagamento tinha sido revogado (chargeback revertido pelo MP,
+    status volta a approved), credita de novo uma vez.
     Retorna {premium_ate, ja_processado, usuario_existe}."""
     conn = conectar()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO pagamentos_processados "
-            "(pagamento_id, usuario_id, plano, valor_centavos, processado_em) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (str(pagamento_id), usuario_id, plano, valor_centavos,
-             int(time.time())))
-        if cur.rowcount == 0:  # já processado: devolve o prazo atual
+        existente = conn.execute(
+            "SELECT status FROM pagamentos_processados "
+            "WHERE pagamento_id = ?", (str(pagamento_id),)).fetchone()
+        if existente and existente["status"] == "creditado":
             row = conn.execute(
                 "SELECT premium_ate FROM usuarios WHERE id = ?",
                 (usuario_id,)).fetchone()
             conn.commit()
             return {"premium_ate": row["premium_ate"] if row else None,
                     "ja_processado": True, "usuario_existe": bool(row)}
+        if existente:  # revogado -> approved de novo: recredita uma vez
+            conn.execute(
+                "UPDATE pagamentos_processados SET status = 'creditado', "
+                "revogado_em = NULL, dias = ?, valor_centavos = ? "
+                "WHERE pagamento_id = ?",
+                (dias, valor_centavos, str(pagamento_id)))
+        else:
+            conn.execute(
+                "INSERT INTO pagamentos_processados "
+                "(pagamento_id, usuario_id, plano, valor_centavos, "
+                "processado_em, dias, status) VALUES (?, ?, ?, ?, ?, ?, "
+                "'creditado')",
+                (str(pagamento_id), usuario_id, plano, valor_centavos,
+                 int(time.time()), dias))
         ate = _ativar_premium_conn(conn, usuario_id, dias)
         conn.commit()
         return {"premium_ate": ate, "ja_processado": False,
@@ -412,13 +485,76 @@ def processar_pagamento(pagamento_id: str, usuario_id: int, plano: str,
         conn.close()
 
 
+def revogar_pagamento(pagamento_id: str, usuario_id: int, plano: str,
+                      dias: int, valor_centavos: int) -> dict:
+    """Estorno/chargeback: retira os dias que ESTE pagamento creditou,
+    uma vez só (webhook repetido não debita em dobro). Se o estorno
+    chegar antes do approved, grava a revogação e o approved tardio
+    recredita só se o MP voltar a aprovar. Conta apagada: nada fica."""
+    conn = conectar()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        usuario = conn.execute(
+            "SELECT premium_ate FROM usuarios WHERE id = ?",
+            (usuario_id,)).fetchone()
+        if not usuario:
+            conn.rollback()
+            return {"premium_ate": None, "ja_revogado": True,
+                    "usuario_existe": False}
+        existente = conn.execute(
+            "SELECT status, dias FROM pagamentos_processados "
+            "WHERE pagamento_id = ?", (str(pagamento_id),)).fetchone()
+        if existente and existente["status"] == "revogado":
+            conn.commit()
+            return {"premium_ate": usuario["premium_ate"],
+                    "ja_revogado": True, "usuario_existe": True}
+        if existente:
+            dias_creditados = existente["dias"] or dias
+            conn.execute(
+                "UPDATE pagamentos_processados SET status = 'revogado', "
+                "revogado_em = ? WHERE pagamento_id = ?",
+                (int(time.time()), str(pagamento_id)))
+            atual = usuario["premium_ate"] or 0
+            novo_ate = atual - dias_creditados * 86400
+            if novo_ate <= int(time.time()):
+                novo_ate = None  # sem Premium residual do estorno
+            conn.execute(
+                "UPDATE usuarios SET premium_ate = ? WHERE id = ?",
+                (novo_ate, usuario_id))
+            conn.commit()
+            return {"premium_ate": novo_ate, "ja_revogado": False,
+                    "usuario_existe": True}
+        conn.execute(
+            "INSERT INTO pagamentos_processados "
+            "(pagamento_id, usuario_id, plano, valor_centavos, "
+            "processado_em, dias, status, revogado_em) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'revogado', ?)",
+            (str(pagamento_id), usuario_id, plano, valor_centavos,
+             int(time.time()), dias, int(time.time())))
+        conn.commit()
+        return {"premium_ate": usuario["premium_ate"],
+                "ja_revogado": False, "usuario_existe": True}
+    finally:
+        conn.close()
+
+
 def trocar_senha(usuario_id: int, nova_senha: str) -> None:
-    """Troca a senha e revoga TODAS as sessões (quem chamou emite uma nova)."""
+    """Troca a senha e revoga TODAS as sessões (quem chamou emite uma
+    nova). Token de redefinição/confirmação pendente, desafio 2FA e
+    reautenticação Google também morrem: link antigo não troca a
+    senha de novo depois da troca."""
     conn = conectar()
     try:
         conn.execute("UPDATE usuarios SET senha_hash = ? WHERE id = ?",
                      (_hasher.hash(nova_senha), usuario_id))
         conn.execute("DELETE FROM sessoes WHERE usuario_id = ?", (usuario_id,))
+        tabelas = {r["name"] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")}
+        for tabela in ("tokens_email", "desafios_2fa", "reautenticacoes"):
+            if tabela in tabelas:
+                conn.execute(
+                    f"DELETE FROM {tabela} WHERE usuario_id = ?",
+                    (usuario_id,))
         conn.commit()
     finally:
         conn.close()
@@ -574,5 +710,18 @@ def definir_tema(usuario_id: int, tema: str | None) -> None:
         conn.execute("UPDATE usuarios SET tema = ? WHERE id = ?",
                      (tema, usuario_id))
         conn.commit()
+    finally:
+        conn.close()
+
+
+def identidade_confere(usuario_id: int, provedor: str, sub: str) -> bool:
+    """A identidade social é mesmo desta conta? (reautenticação)."""
+    conn = conectar()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM identidades WHERE usuario_id = ? AND "
+            "provedor = ? AND sub = ?",
+            (usuario_id, provedor, sub)).fetchone()
+        return bool(row)
     finally:
         conn.close()

@@ -17,9 +17,9 @@ async function desenharResumo() {
     return;
   }
   alvo.innerHTML = `<section class="painel">
-    <p style="margin:.2rem 0"><span class="numero-grande">${r.unicas}</span>
-      <strong>cartas únicas</strong> · ${r.copias} cópias · ❤️ ${r.wishlist} na wishlist ·
-      ⇄ ${r.paraTroca} pra troca</p>
+    <p style="margin:.2rem 0"><span class="numero-grande">${escapar(r.unicas)}</span>
+      <strong>cartas únicas</strong> · ${escapar(r.copias)} cópias · ❤️ ${escapar(r.wishlist)} na wishlist ·
+      ⇄ ${escapar(r.paraTroca)} pra troca</p>
     <p class="sub" id="resumo-valor" style="margin:0">Calculando valor de referência…</p>
     <div class="acoes-conta">
       <a class="botao-secundario botao-link-grande" href="/trocas.html">Publicar repetidas pra troca</a>
@@ -33,7 +33,7 @@ async function desenharResumo() {
     const cambio = rotuloCambio(valor.cambio);
     linha.textContent =
       `Valor de referência da coleção: ${formatarBRL(valor.total_brl)}` +
-      (valor.sem_preco ? ` (${valor.sem_preco} carta(s) ainda sem preço, fora da conta)` : "") +
+      (valor.sem_preco ? ` (${escapar(valor.sem_preco)} carta(s) ainda sem preço, fora da conta)` : "") +
       (cambio ? ` · ${cambio}` : "");
   } catch (e) {
     const linha = document.getElementById("resumo-valor");
@@ -56,7 +56,7 @@ async function buscar(termo) {
       "/api/fisicas/buscar?q=" + encodeURIComponent(termo.trim()) + "&limite=60");
     const cartas = dados.resultados || [];
     contador.textContent = cartas.length
-      ? `${cartas.length} carta(s) encontrada(s)${dados.truncado ? " — mostrando as primeiras, refina a busca pra ver o resto" : ""}.`
+      ? `${escapar(cartas.length)} carta(s) encontrada(s)${dados.truncado ? " — mostrando as primeiras, refina a busca pra ver o resto" : ""}.`
       : "Nada encontrado com esse termo. Tenta o nome ou o código da carta.";
     resultados.innerHTML = cartas.length
       ? '<div class="grade-cartas">' + cartas.map((c) =>
@@ -105,14 +105,14 @@ async function iniciar() {
         ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(e.simbolo)}" alt="">`
         : (e.simbolo ? `<span class="chip">${escapar(e.simbolo)}</span>` : "");
       const progresso = r.unicas || r.wishlist
-        ? `<div class="progresso-destaque">${r.unicas}/${e.total_cartas} <span>(${r.pct}%)</span></div>
-           <div class="barra"><div style="width:${r.pct}%"></div></div>
-           <div class="barra-texto">${r.copias} cópias na coleção${r.wishlist ? ` · ❤️ ${r.wishlist} na wishlist` : ""}${r.paraTroca ? ` · ⇄ ${r.paraTroca} pra troca` : ""}</div>`
+        ? `<div class="progresso-destaque">${escapar(r.unicas)}/${escapar(e.total_cartas)} <span>(${escapar(r.pct)}%)</span></div>
+           <div class="barra"><div style="width:${escapar(r.pct)}%"></div></div>
+           <div class="barra-texto">${escapar(r.copias)} cópias na coleção${r.wishlist ? ` · ❤️ ${escapar(r.wishlist)} na wishlist` : ""}${r.paraTroca ? ` · ⇄ ${escapar(r.paraTroca)} pra troca` : ""}</div>`
         : '<div class="barra-texto">Toca pra abrir e marcar tuas cartas.</div>';
       return `<a class="expansao" href="/fisica-expansao.html?id=${encodeURIComponent(e.id)}">
         ${simbolo}
         <h2>${escapar(e.nome)}</h2>
-        <div class="meta">${escapar(e.id)} · ${e.total_cartas} cartas</div>
+        <div class="meta">${escapar(e.id)} · ${escapar(e.total_cartas)} cartas</div>
         ${progresso}
       </a>`;
     }).join("") + "</div>";

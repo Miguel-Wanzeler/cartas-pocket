@@ -65,8 +65,10 @@ def _b64url(dados: bytes) -> str:
     return base64.urlsafe_b64encode(dados).rstrip(b"=").decode()
 
 
-def iniciar() -> tuple[str, dict]:
-    """Retorna (URL de autorização, dados p/ guardar no cookie httpOnly)."""
+def iniciar(reautenticar: bool = False) -> tuple[str, dict]:
+    """Retorna (URL de autorização, dados p/ guardar no cookie httpOnly).
+    reautenticar=True força login fresco no Google (prompt=login +
+    max_age=0): sessão Google antiga não conta como prova."""
     cfg = configuracao()
     if not cfg:
         raise SocialIndisponivel
@@ -86,8 +88,10 @@ def iniciar() -> tuple[str, dict]:
         "code_challenge": _b64url(hashlib.sha256(verifier.encode()).digest()),
         "code_challenge_method": "S256",
         "access_type": "online",
-        "prompt": "select_account",
+        "prompt": "login" if reautenticar else "select_account",
     }
+    if reautenticar:
+        params["max_age"] = "0"
     return f"{AUTH_URL}?{urlencode(params)}", dados
 
 
@@ -146,6 +150,13 @@ def concluir(code: str, state: str, guardado: dict | None) -> dict:
         raise SocialInvalido
     id_token = trocar_codigo(code, str(guardado.get("verifier", "")))
     claims = validar_id_token(id_token, str(guardado.get("nonce", "")))
+    if guardado.get("reautenticar"):
+        # max_age=0 pede auth_time fresco; confere de verdade (5 min).
+        import time as _time
+        auth_time = claims.get("auth_time")
+        if not isinstance(auth_time, (int, float)) or \
+                _time.time() - auth_time > 300:
+            raise SocialInvalido
     email = str(claims.get("email", "")).strip().lower()
     verificado = claims.get("email_verified") is True or \
         claims.get("email_verified") == "true"
