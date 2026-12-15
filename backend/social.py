@@ -26,7 +26,7 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 ISSUERS = ("https://accounts.google.com", "accounts.google.com")
-ESCOPOS = "openid email profile"
+ESCOPOS = "openid email"  # só sub/e-mail são usados; profile é desnecessário
 
 
 class SocialIndisponivel(Exception):
@@ -46,6 +46,12 @@ def configuracao() -> dict | None:
         if base:
             redirect = f"{base}/api/auth/google/callback"
     if not (client_id and client_secret and redirect):
+        return None
+    # Redirect http só em desenvolvimento local; em produção, o code do
+    # Google não pode trafegar/retornar sem TLS.
+    if not (redirect.startswith("https://")
+            or redirect.startswith("http://localhost")
+            or redirect.startswith("http://127.0.0.1")):
         return None
     return {"client_id": client_id, "client_secret": client_secret,
             "redirect_uri": redirect}

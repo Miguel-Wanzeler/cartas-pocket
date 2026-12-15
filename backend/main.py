@@ -11,13 +11,17 @@ de payload e mensagens que não vazam se o e-mail existe.
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import time
 from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -29,10 +33,15 @@ RAIZ = Path(__file__).resolve().parent.parent
 FRONTEND = RAIZ / "frontend"
 COOKIE_SESSAO = "cp_sessao"
 COOKIE_OAUTH = "cp_oauth"  # state/nonce/verifier, 10 min, httpOnly
-# Em produção (HTTPS) defina CARTAS_POCKET_HTTPS=1 para o cookie sair Secure.
-HTTPS = os.environ.get("CARTAS_POCKET_HTTPS") == "1"
+# Cookie Secure: CARTAS_POCKET_HTTPS=1 ou ambiente Railway (HTTPS no edge)
+# ligam automaticamente — não depende de lembrar da env manual em produção.
+HTTPS = (os.environ.get("CARTAS_POCKET_HTTPS") == "1"
+         or bool(os.environ.get("RAILWAY_ENVIRONMENT")
+                 or os.environ.get("RAILWAY_PUBLIC_DOMAIN")))
 
-app = FastAPI(title="Cartas Pocket", docs_url=None, redoc_url=None)
+# openapi_url=None: mapa da API não fica público em produção.
+app = FastAPI(title="Cartas Pocket", docs_url=None, redoc_url=None,
+              openapi_url=None)
 cliente = ClienteTCGdex()
 
 # Rate limiting em memória, por IP: (limite, janela em segundos).
@@ -41,6 +50,8 @@ LIMITES = {
     "/api/entrar": (10, 300),
     "/api/cadastrar": (10, 300),
     "/api/excluir-conta": (5, 300),
+    "/api/trocar-senha": (5, 300),
+    "/api/sair-de-tudo": (10, 300),
     "/api/auth/google": (20, 300),
     "/api/auth/google/callback": (20, 300),
     "/api/premium/assinar": (10, 300),
@@ -51,10 +62,17 @@ _hits: dict[str, deque] = defaultdict(deque)
 
 
 def _rate_limit(request: Request) -> bool:
+    # request.client.host é o IP real do visitante: o Procfile roda uvicorn
+    # com --proxy-headers confiando no X-Forwarded-For do edge do Railway
+    # (única entrada). Sem isso, o limite seria global para todo mundo.
     caminho = request.url.path
     limite, janela = LIMITES.get(caminho, LIMITE_GERAL)
     chave = f"{request.client.host if request.client else '?'}:{caminho if caminho in LIMITES else 'geral'}"
     agora = time.monotonic()
+    if len(_hits) > 10000:  # poda: chaves velhas não acumulam memória
+        for velha in [k for k, f in _hits.items()
+                      if not f or f[-1] < agora - 3600]:
+            del _hits[velha]
     fila = _hits[chave]
     while fila and fila[0] < agora - janela:
         fila.popleft()
@@ -62,6 +80,89 @@ def _rate_limit(request: Request) -> bool:
         return False
     fila.append(agora)
     return True
+
+
+# Trava progressiva por conta (além do limite por IP): credential stuffing
+# distribuído encontra barreira mesmo trocando de IP. Chave = hash do
+# e-mail digitado (vale exista ou não a conta: não vaza existência).
+_falhas_login: dict[str, deque] = defaultdict(deque)
+_bloqueio_login: dict[str, float] = {}
+
+
+def _chave_conta(email: str) -> str:
+    return hashlib.sha256(email.encode()).hexdigest()
+
+
+def _login_bloqueado(email: str) -> bool:
+    return _bloqueio_login.get(_chave_conta(email), 0) > time.monotonic()
+
+
+def _registrar_falha_login(email: str) -> None:
+    chave = _chave_conta(email)
+    agora = time.monotonic()
+    if len(_falhas_login) > 10000:
+        for velha in [k for k, f in _falhas_login.items()
+                      if not f or f[-1] < agora - 3600]:
+            del _falhas_login[velha]
+            _bloqueio_login.pop(velha, None)
+    fila = _falhas_login[chave]
+    while fila and fila[0] < agora - 900:
+        fila.popleft()
+    fila.append(agora)
+    if len(fila) >= 10:  # 10 falhas/15min -> pausa de 5min p/ essa conta
+        _bloqueio_login[chave] = agora + 300
+        fila.clear()
+
+
+def _limpar_falhas_login(email: str) -> None:
+    chave = _chave_conta(email)
+    _falhas_login.pop(chave, None)
+    _bloqueio_login.pop(chave, None)
+
+
+class LimiteCorpoMiddleware:
+    """Teto de tamanho do corpo (413): sem isto, o Starlette lê tudo em
+    memória. Conta os bytes de verdade (Content-Length pode mentir/faltar)."""
+
+    LIMITE = 1_000_000  # mesclar 5.000 itens cabe com folga
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("method") not in (
+                "POST", "PUT", "PATCH", "DELETE"):
+            return await self.app(scope, receive, send)
+        corpo, total, mais = b"", 0, True
+        while mais:
+            mensagem = await receive()
+            if mensagem["type"] == "http.disconnect":
+                return
+            pedaco = mensagem.get("body", b"")
+            total += len(pedaco)
+            if total > self.LIMITE:
+                resposta = JSONResponse(
+                    status_code=413, content={"detail": "Pedido grande demais."})
+                return await resposta(scope, receive, send)
+            corpo += pedaco
+            mais = mensagem.get("more_body", False)
+
+        async def replay():
+            return {"type": "http.request", "body": corpo, "more_body": False}
+
+        return await self.app(scope, replay, send)
+
+
+app.add_middleware(LimiteCorpoMiddleware)
+
+
+@app.exception_handler(RequestValidationError)
+async def validacao_sem_eco(request: Request, exc: RequestValidationError):
+    # O 422 padrão do FastAPI ecoa o `input` — inclusive a senha digitada,
+    # que pode parar em log/proxy. Devolve só tipo/campo/mensagem.
+    erros = [{"type": e.get("type"), "loc": e.get("loc"), "msg": e.get("msg")}
+             for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": erros})
 
 
 @app.middleware("http")
@@ -80,9 +181,11 @@ async def seguranca(request: Request, call_next):
     resposta.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' https://assets.tcgdex.net data:; "
         "style-src 'self'; script-src 'self'; connect-src 'self'; "
-        "worker-src 'self'; manifest-src 'self'; "
+        "worker-src 'self'; manifest-src 'self'; object-src 'none'; "
         "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     )
+    resposta.headers["Permissions-Policy"] = \
+        "camera=(), microphone=(), geolocation=()"
     resposta.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     resposta.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     resposta.headers["Cross-Origin-Resource-Policy"] = "same-origin"
@@ -147,18 +250,61 @@ def cadastrar(dados: Credenciais):
         raise HTTPException(status_code=422, detail="A senha precisa ter de 8 a 128 caracteres.")
     usuario_id = contas.criar_usuario(email, dados.senha)
     if usuario_id is None:
-        raise HTTPException(status_code=409, detail="Esse e-mail já tem conta. Tenta entrar.")
+        # Genérico de propósito: não confirma se o e-mail já tem conta
+        # (a enumeração completa só some com verificação de e-mail).
+        raise HTTPException(
+            status_code=409,
+            detail="Não foi possível cadastrar com esses dados. "
+                   "Se já tiver conta, tenta entrar.")
     return _resposta_com_sessao(usuario_id, email)
 
 
 @app.post("/api/entrar")
 def entrar(dados: Credenciais):
     email = dados.email.strip().lower()
+    if _login_bloqueado(email):
+        raise HTTPException(
+            status_code=429,
+            detail="Muitas tentativas para essa conta. Espera alguns "
+                   "minutos e tenta de novo.")
     usuario_id = contas.autenticar(email, dados.senha) if contas.email_valido(email) else None
     if usuario_id is None:
+        _registrar_falha_login(email)
         # Mesma mensagem exista ou não a conta.
         raise HTTPException(status_code=401, detail="E-mail ou senha incorretos.")
+    _limpar_falhas_login(email)
     return _resposta_com_sessao(usuario_id, email)
+
+
+class TrocarSenha(BaseModel):
+    senha_atual: str = Field(max_length=128)
+    nova_senha: str = Field(max_length=128)
+
+
+@app.post("/api/trocar-senha")
+def trocar_senha(dados: TrocarSenha, request: Request):
+    usuario = _usuario(request)
+    if not usuario["tem_senha"]:
+        raise HTTPException(
+            status_code=422,
+            detail="Conta só com Google não tem senha para trocar.")
+    if contas.autenticar(usuario["email"], dados.senha_atual) != usuario["id"]:
+        raise HTTPException(status_code=401, detail="Senha atual incorreta.")
+    if not contas.senha_valida(dados.nova_senha):
+        raise HTTPException(
+            status_code=422,
+            detail="A nova senha precisa ter de 8 a 128 caracteres.")
+    contas.trocar_senha(usuario["id"], dados.nova_senha)  # revoga sessões
+    return _resposta_com_sessao(usuario["id"], usuario["email"])
+
+
+@app.post("/api/sair-de-tudo")
+def sair_de_tudo(request: Request):
+    usuario = _usuario(request)
+    contas.encerrar_todas_sessoes(usuario["id"])
+    resposta = JSONResponse({"ok": True})
+    resposta.delete_cookie(COOKIE_SESSAO, path="/")
+    return resposta
 
 
 @app.post("/api/sair")
@@ -182,9 +328,15 @@ def eu(request: Request):
 @app.post("/api/excluir-conta")
 def excluir_conta(request: Request, dados: Credenciais):
     usuario = _usuario(request)
-    if usuario["tem_senha"] and \
-            contas.autenticar(usuario["email"], dados.senha) != usuario["id"]:
-        raise HTTPException(status_code=401, detail="Senha incorreta.")
+    if usuario["tem_senha"]:
+        if contas.autenticar(usuario["email"], dados.senha) != usuario["id"]:
+            raise HTTPException(status_code=401, detail="Senha incorreta.")
+    elif dados.email.strip().lower() != usuario["email"]:
+        # Conta só-social: reconfirma digitando o e-mail da conta —
+        # sessão roubada sozinha não apaga a conta num clique.
+        raise HTTPException(
+            status_code=401,
+            detail="Para excluir, digita o e-mail da conta para confirmar.")
     contas.excluir_usuario(usuario["id"])
     resposta = JSONResponse({"ok": True})
     resposta.delete_cookie(COOKIE_SESSAO, path="/")
@@ -196,6 +348,35 @@ def google_status():
     return {"google": social.configurado()}
 
 
+# Cookie do fluxo OAuth assinado (HMAC): state/nonce/verifier não podem
+# ser forjados/alterados pelo cliente. Segredo de env ou efêmero do
+# processo (o fluxo dura 10 min; com várias réplicas, defina a env).
+_SEGREDO_OAUTH = (os.environ.get("CARTAS_POCKET_SECRET", "").strip()
+                  or secrets.token_urlsafe(32)).encode()
+
+
+def _assinar_oauth(dados: dict) -> str:
+    bruto = base64.urlsafe_b64encode(json.dumps(dados).encode()).decode()
+    assinatura = hmac.new(_SEGREDO_OAUTH, bruto.encode(),
+                          hashlib.sha256).hexdigest()
+    return f"{bruto}.{assinatura}"
+
+
+def _ler_oauth(cookie: str | None) -> dict | None:
+    if not cookie or "." not in cookie:
+        return None
+    bruto, assinatura = cookie.rsplit(".", 1)
+    esperado = hmac.new(_SEGREDO_OAUTH, bruto.encode(),
+                        hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(esperado, assinatura):
+        return None
+    try:
+        dados = json.loads(base64.urlsafe_b64decode(bruto))
+    except (ValueError, TypeError):
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
 @app.get("/api/auth/google")
 def google_iniciar():
     try:
@@ -203,9 +384,8 @@ def google_iniciar():
     except social.SocialIndisponivel:
         return RedirectResponse("/entrar.html?social=indisponivel", status_code=302)
     resposta = RedirectResponse(url, status_code=302)
-    bruto = base64.urlsafe_b64encode(json.dumps(dados).encode()).decode()
     resposta.set_cookie(
-        COOKIE_OAUTH, bruto, max_age=600, httponly=True,
+        COOKIE_OAUTH, _assinar_oauth(dados), max_age=600, httponly=True,
         samesite="lax", secure=HTTPS, path="/api/auth/google",
     )
     return resposta
@@ -213,11 +393,7 @@ def google_iniciar():
 
 @app.get("/api/auth/google/callback")
 def google_callback(request: Request, code: str = "", state: str = ""):
-    bruto = request.cookies.get(COOKIE_OAUTH)
-    try:
-        guardado = json.loads(base64.urlsafe_b64decode(bruto)) if bruto else None
-    except (ValueError, TypeError):
-        guardado = None
+    guardado = _ler_oauth(request.cookies.get(COOKIE_OAUTH))
     try:
         identidade = social.concluir(code, state, guardado)
     except (social.SocialInvalido, social.SocialIndisponivel):
@@ -335,8 +511,20 @@ async def premium_webhook(request: Request):
         dias = pagamentos.PLANOS[plano]["dias"]
     except (ValueError, KeyError):
         raise HTTPException(status_code=422, detail="Referência inválida.")
-    ate = contas.ativar_premium(usuario_id, dias)
-    return {"ok": True, "premium_ate": ate}
+    try:
+        # Valor/moeda/coletor têm de bater com o plano vendido.
+        valor_centavos = pagamentos.conferir_pagamento(pagamento, plano)
+    except pagamentos.WebhookInvalido:
+        raise HTTPException(status_code=422, detail="Pagamento divergente.")
+    # Idempotente: retentativa/replay do mesmo payment_id não credita 2x.
+    resultado = contas.processar_pagamento(
+        data_id, usuario_id, plano, dias, valor_centavos)
+    if not resultado["usuario_existe"]:
+        # Conta apagada entre checkout e webhook: registra e encerra
+        # (200 para o MP parar de retentar; estorno é manual).
+        return {"ok": True, "ignorado": "usuario_inexistente"}
+    return {"ok": True, "premium_ate": resultado["premium_ate"],
+            "ja_processado": resultado["ja_processado"]}
 
 
 _RANK_RARIDADE = {
@@ -398,12 +586,18 @@ def estatisticas(request: Request):
 
 @app.get("/api/premium/exportar.csv")
 def exportar_csv(request: Request):
-    usuario = _exigir_premium(request)
+    # Exportar os próprios dados é direito (LGPD), não recurso Premium:
+    # qualquer conta logada exporta. A rota mantém o nome por compat.
+    usuario = _usuario(request)
     colecao = contas.ler_colecao(usuario["id"])
     detalhes = _cartas_das_expansoes_presentes(colecao)
 
     def campo(valor) -> str:
         texto = str(valor if valor is not None else "")
+        # CSV injection: célula começando com = + - @ vira fórmula na
+        # planilha; prefixo ' neutraliza (nome vem de fonte externa).
+        if texto.lstrip()[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            texto = "'" + texto
         return '"' + texto.replace('"', '""') + '"'
 
     linhas = ["carta_id,nome,expansao,raridade,quantidade,wishlist"]

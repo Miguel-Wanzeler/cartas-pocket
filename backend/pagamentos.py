@@ -13,6 +13,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import time
+from urllib.parse import quote
 
 import httpx
 
@@ -116,6 +118,31 @@ def validar_assinatura_webhook(headers, data_id: str) -> None:
                         hashlib.sha256).hexdigest()
     if not hmac.compare_digest(esperado, v1):
         raise WebhookInvalido
+    # Frescor: assinatura capturada não pode ser reapresentada depois.
+    # O MP assina cada entrega (ts em ms); janela generosa p/ relógio.
+    try:
+        ts_segundos = int(ts) / 1000 if len(ts) > 10 else int(ts)
+    except ValueError:
+        raise WebhookInvalido
+    if abs(time.time() - ts_segundos) > 600:
+        raise WebhookInvalido
+
+
+def conferir_pagamento(pagamento: dict, plano: str) -> int:
+    """Confere valor/moeda (e coletor, se configurado) contra o plano.
+    Retorna o valor em centavos; levanta WebhookInvalido se divergir."""
+    try:
+        valor_centavos = round(float(pagamento.get("transaction_amount")) * 100)
+    except (TypeError, ValueError):
+        raise WebhookInvalido
+    if valor_centavos != preco_centavos(plano):
+        raise WebhookInvalido
+    if pagamento.get("currency_id") not in (None, "BRL"):
+        raise WebhookInvalido
+    coletor = os.environ.get("MERCADO_PAGO_COLLECTOR_ID", "").strip()
+    if coletor and str(pagamento.get("collector_id") or "") != coletor:
+        raise WebhookInvalido
+    return valor_centavos
 
 
 def buscar_pagamento(pagamento_id: str) -> dict:
@@ -124,7 +151,8 @@ def buscar_pagamento(pagamento_id: str) -> dict:
     if not cfg:
         raise PagamentoIndisponivel
     try:
-        r = httpx.get(f"{MP_API}/v1/payments/{pagamento_id}", timeout=15,
+        r = httpx.get(f"{MP_API}/v1/payments/{quote(str(pagamento_id), safe='')}",
+                      timeout=15,
                       headers={"Authorization": f"Bearer {cfg['token']}"})
         r.raise_for_status()
         return r.json()

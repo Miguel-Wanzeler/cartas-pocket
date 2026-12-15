@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -34,12 +35,30 @@ def caminho_db() -> Path:
     return Path(env) if env else RAIZ / "backend" / "data" / "cartas-pocket.db"
 
 
+_preparados: set[str] = set()
+_preparar_lock = threading.Lock()
+
+
 def conectar() -> sqlite3.Connection:
     caminho = caminho_db()
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(caminho)
+    conn = sqlite3.connect(caminho, timeout=5)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    # DDL/migrações uma vez por processo e caminho (não a cada conexão:
+    # custo e contenção de escrita desnecessários sob concorrência).
+    with _preparar_lock:
+        if str(caminho) in _preparados:
+            return conn
+        _preparar(conn)
+        _preparados.add(str(caminho))
+    return conn
+
+
+def _preparar(conn: sqlite3.Connection) -> None:
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS usuarios (
@@ -69,6 +88,15 @@ def conectar() -> sqlite3.Connection:
             wish INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (usuario_id, carta_id)
         );
+        CREATE TABLE IF NOT EXISTS pagamentos_processados (
+            -- Idempotência do webhook: cada payment_id credita uma vez só.
+            -- Sem FK de propósito: o registro fica mesmo se a conta sumir.
+            pagamento_id TEXT PRIMARY KEY,
+            usuario_id INTEGER NOT NULL,
+            plano TEXT NOT NULL,
+            valor_centavos INTEGER NOT NULL,
+            processado_em INTEGER NOT NULL
+        );
         """
     )
     # Migração: bancos antigos tinham senha_hash NOT NULL; conta social
@@ -95,8 +123,7 @@ def conectar() -> sqlite3.Connection:
     colunas = conn.execute("PRAGMA table_info(usuarios)").fetchall()
     if not any(c["name"] == "premium_ate" for c in colunas):
         conn.execute("ALTER TABLE usuarios ADD COLUMN premium_ate INTEGER")
-        conn.commit()
-    return conn
+    conn.commit()
 
 
 def email_valido(email: str) -> bool:
@@ -232,26 +259,104 @@ def eh_premium(usuario_id: int) -> bool:
         conn.close()
 
 
+def _ativar_premium_conn(conn, usuario_id: int, dias: int) -> int | None:
+    """Soma dias ao prazo atual; None se o usuário não existe."""
+    row = conn.execute("SELECT premium_ate FROM usuarios WHERE id = ?",
+                       (usuario_id,)).fetchone()
+    if not row:
+        return None
+    ate = max(int(time.time()), row["premium_ate"] or 0) + dias * 86400
+    conn.execute("UPDATE usuarios SET premium_ate = ? WHERE id = ?",
+                 (ate, usuario_id))
+    return ate
+
+
 def ativar_premium(usuario_id: int, dias: int) -> int:
-    """Só webhook confirmado ou admin local chamam isto. Soma ao prazo atual."""
+    """Admin local/testes. Webhook usa processar_pagamento (idempotente)."""
     conn = conectar()
     try:
-        row = conn.execute("SELECT premium_ate FROM usuarios WHERE id = ?",
-                           (usuario_id,)).fetchone()
-        base = max(int(time.time()), row["premium_ate"] or 0) if row else int(time.time())
-        ate = base + dias * 86400
-        conn.execute("UPDATE usuarios SET premium_ate = ? WHERE id = ?",
-                     (ate, usuario_id))
+        ate = _ativar_premium_conn(conn, usuario_id, dias)
         conn.commit()
-        return ate
+        return ate if ate is not None else int(time.time()) + dias * 86400
     finally:
         conn.close()
+
+
+def processar_pagamento(pagamento_id: str, usuario_id: int, plano: str,
+                        dias: int, valor_centavos: int) -> dict:
+    """Credita Premium uma única vez por payment_id, na mesma transação
+    do registro — retentativa/replay do webhook não credita de novo.
+    Retorna {premium_ate, ja_processado, usuario_existe}."""
+    conn = conectar()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO pagamentos_processados "
+            "(pagamento_id, usuario_id, plano, valor_centavos, processado_em) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (str(pagamento_id), usuario_id, plano, valor_centavos,
+             int(time.time())))
+        if cur.rowcount == 0:  # já processado: devolve o prazo atual
+            row = conn.execute(
+                "SELECT premium_ate FROM usuarios WHERE id = ?",
+                (usuario_id,)).fetchone()
+            conn.commit()
+            return {"premium_ate": row["premium_ate"] if row else None,
+                    "ja_processado": True, "usuario_existe": bool(row)}
+        ate = _ativar_premium_conn(conn, usuario_id, dias)
+        conn.commit()
+        return {"premium_ate": ate, "ja_processado": False,
+                "usuario_existe": ate is not None}
+    finally:
+        conn.close()
+
+
+def trocar_senha(usuario_id: int, nova_senha: str) -> None:
+    """Troca a senha e revoga TODAS as sessões (quem chamou emite uma nova)."""
+    conn = conectar()
+    try:
+        conn.execute("UPDATE usuarios SET senha_hash = ? WHERE id = ?",
+                     (_hasher.hash(nova_senha), usuario_id))
+        conn.execute("DELETE FROM sessoes WHERE usuario_id = ?", (usuario_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def encerrar_todas_sessoes(usuario_id: int) -> None:
+    """'Sair de todos os aparelhos'."""
+    conn = conectar()
+    try:
+        conn.execute("DELETE FROM sessoes WHERE usuario_id = ?", (usuario_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _premium_conn(conn, usuario_id: int) -> bool:
+    row = conn.execute("SELECT premium_ate FROM usuarios WHERE id = ?",
+                       (usuario_id,)).fetchone()
+    return bool(row and row["premium_ate"]
+                and row["premium_ate"] > int(time.time()))
+
+
+def _gravar_item_conn(conn, usuario_id: int, carta_id: str, qtd: int,
+                      wish: bool) -> None:
+    if qtd <= 0 and not wish:
+        conn.execute("DELETE FROM colecao WHERE usuario_id = ? AND carta_id = ?",
+                     (usuario_id, carta_id))
+    else:
+        conn.execute(
+            "INSERT INTO colecao (usuario_id, carta_id, qtd, wish) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(usuario_id, carta_id) DO UPDATE SET qtd = excluded.qtd, wish = excluded.wish",
+            (usuario_id, carta_id, qtd, int(wish)),
+        )
 
 
 def salvar_item(usuario_id: int, carta_id: str, qtd: int, wish: bool) -> None:
     conn = conectar()
     try:
-        if wish and not eh_premium(usuario_id):
+        if wish and not _premium_conn(conn, usuario_id):
             atual = conn.execute(
                 "SELECT wish FROM colecao WHERE usuario_id = ? AND carta_id = ?",
                 (usuario_id, carta_id)).fetchone()
@@ -262,42 +367,55 @@ def salvar_item(usuario_id: int, carta_id: str, qtd: int, wish: bool) -> None:
                     (usuario_id,)).fetchone()["n"]
                 if total >= limite_wishlist():
                     raise LimiteWishlist
-        if qtd <= 0 and not wish:
-            conn.execute("DELETE FROM colecao WHERE usuario_id = ? AND carta_id = ?",
-                         (usuario_id, carta_id))
-        else:
-            conn.execute(
-                "INSERT INTO colecao (usuario_id, carta_id, qtd, wish) VALUES (?, ?, ?, ?) "
-                "ON CONFLICT(usuario_id, carta_id) DO UPDATE SET qtd = excluded.qtd, wish = excluded.wish",
-                (usuario_id, carta_id, qtd, int(wish)),
-            )
+        _gravar_item_conn(conn, usuario_id, carta_id, qtd, wish)
         conn.commit()
     finally:
         conn.close()
 
 
 def mesclar_colecao(usuario_id: int, itens: dict) -> dict:
-    """Migração local→nuvem sem perder nada: qtd fica a maior, wish é OU."""
-    atual = ler_colecao(usuario_id)
-    for carta_id, item in itens.items():
-        if not CARTA_RE.match(carta_id):
-            continue
-        qtd = max(0, min(999, int(item.get("qtd") or 0)))
-        wish = bool(item.get("wish"))
-        existente = atual.get(carta_id, {"qtd": 0, "wish": False})
-        try:
-            salvar_item(usuario_id, carta_id, max(qtd, existente["qtd"]),
-                        wish or existente["wish"])
-        except LimiteWishlist:
-            salvar_item(usuario_id, carta_id, max(qtd, existente["qtd"]),
-                        existente["wish"])
-    return ler_colecao(usuario_id)
+    """Migração local→nuvem sem perder nada: qtd fica a maior, wish é OU.
+    Uma conexão e uma transação para o lote inteiro (antes: uma conexão +
+    checagem de premium por item — amplificação de IO por requisição)."""
+    conn = conectar()
+    try:
+        atual = {r["carta_id"]: {"qtd": r["qtd"], "wish": bool(r["wish"])}
+                 for r in conn.execute(
+                     "SELECT carta_id, qtd, wish FROM colecao "
+                     "WHERE usuario_id = ?", (usuario_id,)).fetchall()}
+        premium = _premium_conn(conn, usuario_id)
+        limite = limite_wishlist()
+        total_wish = sum(1 for i in atual.values() if i["wish"])
+        for carta_id, item in itens.items():
+            if not CARTA_RE.match(carta_id):
+                continue
+            qtd = max(0, min(999, int(item.get("qtd") or 0)))
+            existente = atual.get(carta_id, {"qtd": 0, "wish": False})
+            wish = bool(item.get("wish")) or existente["wish"]
+            if wish and not existente["wish"] and not premium \
+                    and total_wish >= limite:
+                wish = False  # wishlist grátis cheia: mantém a qtd
+            if wish and not existente["wish"]:
+                total_wish += 1
+            nova_qtd = max(qtd, existente["qtd"])
+            _gravar_item_conn(conn, usuario_id, carta_id, nova_qtd, wish)
+            atual[carta_id] = {"qtd": nova_qtd, "wish": wish}
+        conn.commit()
+        return {k: v for k, v in atual.items() if v["qtd"] > 0 or v["wish"]}
+    finally:
+        conn.close()
 
 
 def vincular_ou_criar_social(provedor: str, sub: str, email: str) -> int:
     """Login social: identidade conhecida entra; e-mail (já verificado pelo
     provedor) de conta manual vincula na MESMA conta; senão cria conta
-    nova sem senha. Nunca duplica coleção."""
+    nova sem senha. Nunca duplica coleção.
+
+    Anti pré-sequestro: o cadastro manual NÃO verifica o e-mail, então a
+    conta manual pode ter sido criada por outra pessoa com senha dela.
+    Ao vincular o social (e-mail verificado pelo provedor), a senha
+    antiga é invalidada e as sessões existentes são encerradas — quem
+    provou ser dono do e-mail é o login social."""
     email = email.lower()
     conn = conectar()
     try:
@@ -306,10 +424,17 @@ def vincular_ou_criar_social(provedor: str, sub: str, email: str) -> int:
             (provedor, sub)).fetchone()
         if row:
             return row["usuario_id"]
-        row = conn.execute("SELECT id FROM usuarios WHERE email = ?",
-                           (email,)).fetchone()
+        row = conn.execute(
+            "SELECT id, senha_hash FROM usuarios WHERE email = ?",
+            (email,)).fetchone()
         if row:
             usuario_id = row["id"]
+            if row["senha_hash"] is not None:
+                conn.execute(
+                    "UPDATE usuarios SET senha_hash = NULL WHERE id = ?",
+                    (usuario_id,))
+                conn.execute("DELETE FROM sessoes WHERE usuario_id = ?",
+                             (usuario_id,))
         else:
             cur = conn.execute(
                 "INSERT INTO usuarios (email, senha_hash, criado_em) "

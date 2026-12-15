@@ -78,7 +78,6 @@ async function iniciar() {
           <li>Estatísticas avançadas por raridade e expansão</li>
           <li>Faltantes mais raras da tua coleção</li>
           <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
-          <li>Exportar coleção em CSV</li>
           <li>Tema extra Clareira</li>
         </ul>
         ${dados.premium
@@ -97,6 +96,7 @@ async function iniciar() {
           <li>Wishlist até ${dados.wishlist_limite_gratis} cartas</li>
           <li>“Vale abrir esse pacote?”</li>
           <li>1 conta, coleção na nuvem, login com Google ou e-mail</li>
+          <li>Exportar tua coleção em CSV</li>
         </ul>
       </section>
       ${cartoes}

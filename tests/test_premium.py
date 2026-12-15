@@ -50,7 +50,8 @@ def test_gating_e_expiracao(cliente):
     cadastrar(cliente)
     cliente.put("/api/colecao/A1-001", json={"qtd": 1}, headers=H)
     assert cliente.get("/api/premium/estatisticas").status_code == 403
-    assert cliente.get("/api/premium/exportar.csv").status_code == 403
+    # exportar os próprios dados é direito (LGPD), não Premium
+    assert cliente.get("/api/premium/exportar.csv").status_code == 200
     usuario_id = contas.autenticar("miguel@exemplo.com", "senha-forte-123")
     contas.ativar_premium(usuario_id, 30)
     assert cliente.get("/api/eu").json()["premium"] is True
@@ -88,7 +89,8 @@ def _configurar_mp(monkeypatch):
     monkeypatch.setenv("CARTAS_POCKET_BASE_URL", "https://exemplo.test")
 
 
-def _assinatura(data_id, segredo="segredo-webhook", ts="1700000000", req="req-1"):
+def _assinatura(data_id, segredo="segredo-webhook", ts=None, req="req-1"):
+    ts = ts or str(int(time.time() * 1000))  # MP assina com ts em ms, fresco
     manifest = f"id:{data_id};request-id:{req};ts:{ts};"
     v1 = hmac.new(segredo.encode(), manifest.encode(), hashlib.sha256).hexdigest()
     return {"x-signature": f"ts={ts},v1={v1}", "x-request-id": req}
@@ -99,7 +101,8 @@ def test_webhook_valido_ativa_e_invalido_recusa(cliente, monkeypatch):
     cadastrar(cliente)
     usuario_id = contas.autenticar("miguel@exemplo.com", "senha-forte-123")
     monkeypatch.setattr(pagamentos, "buscar_pagamento", lambda pid: {
-        "status": "approved",
+        "status": "approved", "transaction_amount": 9.90,
+        "currency_id": "BRL",
         "external_reference": f"{usuario_id}:mensal",
     })
     corpo = {"type": "payment", "data": {"id": "12345"}}
@@ -118,7 +121,9 @@ def test_webhook_pagamento_nao_aprovado_nao_libera(cliente, monkeypatch):
     cadastrar(cliente)
     usuario_id = contas.autenticar("miguel@exemplo.com", "senha-forte-123")
     monkeypatch.setattr(pagamentos, "buscar_pagamento", lambda pid: {
-        "status": "pending", "external_reference": f"{usuario_id}:anual"})
+        "status": "pending", "transaction_amount": 79.90,
+        "currency_id": "BRL",
+        "external_reference": f"{usuario_id}:anual"})
     r = cliente.post("/api/premium/webhook",
                      json={"type": "payment", "data": {"id": "999"}},
                      headers=_assinatura("999"))

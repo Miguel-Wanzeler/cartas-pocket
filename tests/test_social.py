@@ -44,8 +44,9 @@ def iniciar_e_callback(cliente):
     assert r.headers["location"].startswith("https://accounts.google.com/")
     assert "code_challenge_method=S256" in r.headers["location"]
     import base64
+    # cookie OAuth assinado: payload.assinatura
     guardado = json.loads(base64.urlsafe_b64decode(
-        cliente.cookies.get("cp_oauth")))
+        cliente.cookies.get("cp_oauth").rsplit(".", 1)[0]))
     return cliente.get("/api/auth/google/callback",
                        params={"code": "codigo", "state": guardado["state"]})
 
@@ -85,7 +86,8 @@ def test_vinculo_por_email_mesma_conta_e_colecao(google, monkeypatch):
                                 "email_verified": True})
     assert iniciar_e_callback(google).status_code == 302
     eu = google.get("/api/eu").json()
-    assert eu["email"] == "miguel@exemplo.com" and eu["tem_senha"] is True
+    # anti pré-sequestro: vincular social invalida a senha manual antiga
+    assert eu["email"] == "miguel@exemplo.com" and eu["tem_senha"] is False
     assert google.get("/api/colecao").json()["itens"] == {
         "A1-001": {"qtd": 2, "wish": False}}
 
@@ -124,9 +126,12 @@ def test_excluir_conta_social_apaga_vinculo(google, monkeypatch):
                                 "email_verified": True})
     iniciar_e_callback(google)
     google.put("/api/colecao/A1-001", json={"qtd": 1}, headers=H)
-    # conta sem senha exclui com a sessão autenticada, sem senha
+    # conta sem senha reconfirma digitando o e-mail (sessão só não basta)
     r = google.post("/api/excluir-conta", headers=H,
                     json={"email": "", "senha": ""})
+    assert r.status_code == 401
+    r = google.post("/api/excluir-conta", headers=H,
+                    json={"email": "social@exemplo.com", "senha": ""})
     assert r.status_code == 200
     assert google.get("/api/eu").json()["logado"] is False
     # login social de novo cria conta nova e vazia (vínculo apagado)

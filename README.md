@@ -87,18 +87,33 @@ na lista quando a TCGdex publicar o set, sem mudar código.
 ## Segurança (padrão JungleGG)
 
 Senha com hash **Argon2id**, sessão em cookie `httpOnly` + `SameSite=Lax`
-(no banco fica só o SHA-256 do token; `Secure` com `CARTAS_POCKET_HTTPS=1`),
-rate limiting em memória (login/cadastro 10/5min por IP, API 180/min),
-headers completos (CSP, HSTS, COOP/CORP, nosniff, Referrer-Policy,
-frame-ancestors), mutações exigindo header próprio (anti-CSRF), validação
-de e-mail/senha/payload, escape consistente no frontend, `.env.example`
-sem segredos, Dependabot semanal, privacidade/termos pt-BR (LGPD) e
-`security.txt`. Banco em `CARTAS_POCKET_DB` (fora do git; em produção,
-volume persistente).
+(no banco fica só o SHA-256 do token; `Secure` automático no Railway ou com
+`CARTAS_POCKET_HTTPS=1`), rate limiting em memória por IP real do visitante
+(uvicorn `--proxy-headers` atrás do edge do Railway — **só** use
+`--forwarded-allow-ips='*'` onde um proxy confiável é a única entrada) +
+trava progressiva por conta no login, headers completos (CSP, HSTS,
+COOP/CORP, nosniff, Referrer-Policy, Permissions-Policy, frame-ancestors),
+mutações exigindo header próprio (anti-CSRF), teto de corpo (1 MB), 422 sem
+ecoar a senha, OpenAPI desligado, validação de e-mail/senha/payload, escape
+consistente no frontend, `.env.example` sem segredos, dependências pinadas +
+CI (pytest + pip-audit) + Dependabot semanal, privacidade/termos pt-BR
+(LGPD) e `security.txt`. Banco em `CARTAS_POCKET_DB` (fora do git; em
+produção, volume persistente), SQLite em WAL com busy_timeout.
 
-**Pendências pré-produção:** confirmação de e-mail no cadastro, recuperação
-de senha ("esqueci minha senha"), domínio + HTTPS no deploy (ligar
-`CARTAS_POCKET_HTTPS=1`), backup do banco.
+Login Google vinculando a conta manual **invalida a senha antiga e as
+sessões** (cadastro manual não verifica e-mail — anti pré-sequestro).
+Webhook do Mercado Pago é **idempotente por payment_id**, confere
+valor/moeda/coletor e o frescor da assinatura. Troca de senha e "sair de
+todos os aparelhos" revogam sessões; exclusão de conta só-social exige
+digitar o e-mail. Exportar a coleção em CSV é de qualquer conta (LGPD).
+
+**Checklist Railway:** `CARTAS_POCKET_DB` em volume persistente (+ backup
+com teste de restauração), `CARTAS_POCKET_HTTPS=1` (redundante, mas
+explícito), `CARTAS_POCKET_SECRET` forte se houver mais de uma réplica.
+Antes de ligar Google/Mercado Pago: credenciais só por env, base URL HTTPS.
+
+**Pendências:** confirmação de e-mail no cadastro e recuperação de senha
+("esqueci minha senha") — exigem envio de e-mail, ainda não há provedor.
 
 ## Fase 2 (anotado, não feito)
 

@@ -1,4 +1,3 @@
-# Cartas Pocket — fan app gratuito
-# Achou uma falha de segurança? Avisa o responsável pelo projeto
-# pelos canais oficiais do repositório (GitHub) antes de divulgar.
+Contact: mailto:contatomiguelwanzeler@gmail.com
+Expires: 2027-12-15T00:00:00.000Z
 Preferred-Languages: pt, en

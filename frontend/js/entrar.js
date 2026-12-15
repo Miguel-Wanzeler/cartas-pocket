@@ -25,12 +25,15 @@ document.getElementById("senha").addEventListener("keydown", (e) => {
   if (e.key === "Enter") acao("/api/entrar");
 });
 
+let _temSenha = true;
 document.getElementById("btn-excluir").addEventListener("click", async () => {
   mostrarErro("");
+  const confirmacao = document.getElementById("senha-excluir").value;
   try {
-    await enviarJSON("/api/excluir-conta", "POST", {
-      email: "", senha: document.getElementById("senha-excluir").value,
-    });
+    // Com senha: confirma com a senha. Só-social: digita o e-mail da conta.
+    await enviarJSON("/api/excluir-conta", "POST", _temSenha
+      ? { email: "", senha: confirmacao }
+      : { email: confirmacao, senha: "" });
     location.href = "/";
   } catch (erro) {
     mostrarErro(erro.message);
@@ -44,7 +47,12 @@ document.getElementById("btn-excluir").addEventListener("click", async () => {
     try {
       const eu = await (await fetch("/api/eu")).json();
       if (eu.tem_senha === false) {
-        document.getElementById("senha-excluir").closest("label").hidden = true;
+        _temSenha = false;
+        const campo = document.getElementById("senha-excluir");
+        campo.type = "email";
+        campo.autocomplete = "off";
+        campo.closest("label").childNodes[0].textContent =
+          "Digita o e-mail da conta para confirmar ";
       }
     } catch { /* mantém o campo de senha visível */ }
   }
