@@ -101,8 +101,9 @@ async function iniciar() {
     }
     conteudo.innerHTML = '<div class="grade-expansoes">' + expansoes.map((e) => {
       const r = progressoExpansaoFisica(colecao, e.id, e.total_cartas);
-      const simbolo = e.simbolo && /^https?:\/\//.test(e.simbolo)
-        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(e.simbolo)}" alt="">`
+      const arte = [e.simbolo, e.logo].find((u) => u && /^https?:\/\//.test(u));
+      const simbolo = arte
+        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(arte)}" alt="">`
         : (e.simbolo ? `<span class="chip">${escapar(e.simbolo)}</span>` : "");
       const progresso = r.unicas || r.wishlist
         ? `<div class="progresso-destaque">${r.unicas}/${e.total_cartas} <span>(${r.pct}%)</span></div>
