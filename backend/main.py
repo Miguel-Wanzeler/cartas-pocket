@@ -257,7 +257,9 @@ async def seguranca(request: Request, call_next):
             resposta = await call_next(request)
     resposta.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' https://assets.tcgdex.net data:; "
-        "style-src 'self'; script-src 'self'; connect-src 'self'; "
+        "style-src 'self'; "
+        "script-src 'self' https://static.cloudflareinsights.com/beacon.min.js; "
+        "connect-src 'self' https://cloudflareinsights.com; "
         "worker-src 'self'; manifest-src 'self'; object-src 'none'; "
         "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         + ("; upgrade-insecure-requests" if HTTPS else "")
