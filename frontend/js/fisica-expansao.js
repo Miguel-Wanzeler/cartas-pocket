@@ -71,6 +71,11 @@ async function iniciar() {
     expansaoFisica.cartas = expansaoFisica.cartas || [];
     avisoCacheVencido(document.getElementById("aviso-cache"),
       expansaoFisica.cache_vencido);
+    if (expansaoFisica.aviso_dados) {
+      const aviso = document.getElementById("aviso-cache");
+      aviso.textContent = expansaoFisica.aviso_dados;
+      aviso.hidden = false;
+    }
     if (!expansaoFisica.cartas.length) {
       conteudo.innerHTML = '<div class="erro">A fonte de dados ainda não publicou as cartas desta expansão. Volta daqui a pouco.</div>';
       document.getElementById("subtitulo").textContent = "";

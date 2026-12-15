@@ -3,7 +3,7 @@
    Cache só do shell do app (páginas, CSS, JS, ícones). API e coleção
    NUNCA entram no cache: dado de conta precisa de rede, e offline a
    gente mostra aviso honesto em vez de dado velho inventado. */
-const CACHE = "cartas-pocket-shell-v13";
+const CACHE = "cartas-pocket-shell-v14";
 const SHELL = [
   "/", "/index.html", "/expansao.html", "/colecao.html", "/entrar.html", "/planos.html",
   "/privacidade.html", "/termos.html", "/offline.html", "/perfil.html", "/adicionar.html",

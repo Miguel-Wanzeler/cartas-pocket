@@ -7,9 +7,7 @@
    é Premium, igual às estatísticas dos Planos. */
 
 function cartaoCarta(c, rotuloQtd) {
-  const imagem = c.imagem_pequena
-    ? `<img loading="lazy" src="${escapar(c.imagem_pequena)}" alt="Carta ${escapar(c.nome)}">`
-    : '<div class="detalhe" style="padding:2rem 0">sem imagem</div>';
+  const imagem = imagemCartaHTML(c);
   return `<article class="carta tenho">
     ${imagem}
     <div class="nome">${escapar(c.nome)}</div>
@@ -404,7 +402,7 @@ function secaoFavoritoHTML(eu) {
   return `<section class="painel">
     <p class="secao-rotulo"><span class="chip pessego">Premium</span></p>
     <h2>Pokémon favorito</h2>
-    ${fav ? `<div class="favorito-perfil"><img src="${escapar(fav.imagem)}" alt="Carta do ${escapar(fav.nome)}">
+    ${fav ? `<div class="favorito-perfil">${fav.imagem ? `<img src="${escapar(fav.imagem)}" alt="Carta do ${escapar(fav.nome)}">` : `<div class="detalhe sem-imagem">${escapar(fav.nome)}<br><span>imagem ainda não publicada</span></div>`}
       <div><strong>${escapar(fav.nome)}</strong>
       <p class="sub">Aparecendo de fundo no app e no teu perfil. Busca outro pra trocar.</p></div></div>`
       : '<p class="sub">Busca teu Pokémon favorito: o fundo vira só cartas dele, no app inteiro e aqui no perfil.</p>'}
@@ -437,7 +435,7 @@ function ligarFavorito(eu) {
         }).slice(0, 12);
         alvo.innerHTML = cartas.map((c) => `
           <button type="button" data-nome="${escapar(c.nome)}" data-imagem="${escapar(c.imagem)}">
-            <img loading="lazy" src="${escapar(c.imagem_pequena || c.imagem)}" alt="">
+            <img loading="lazy" src="${escapar(c.imagem_pequena || c.imagem)}" data-fallback="${escapar(c.imagem)}" alt="Carta ${escapar(c.nome)}">
             ${escapar(c.nome)}
           </button>`).join("") ||
           '<p class="sub">Nenhum Pokémon com imagem nessa busca.</p>';

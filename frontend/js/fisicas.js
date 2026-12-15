@@ -94,15 +94,19 @@ async function iniciar() {
     const dados = await buscarJSON("/api/fisicas/expansoes");
     avisoCacheVencido(document.getElementById("aviso-cache"), dados.cache_vencido);
     const colecao = lerColecaoFisica();
-    const expansoes = [...(dados.expansoes || [])].reverse(); // mais nova primeiro
+    // Expansão que a fonte declara mas retorna zero cartas não entra
+    // na lista (página direta continua existindo com aviso honesto).
+    const expansoes = [...(dados.expansoes || [])]
+      .filter((e) => e.arte !== "vazia").reverse(); // mais nova primeiro
     if (!expansoes.length) {
       conteudo.innerHTML = '<p class="sub">Nenhuma expansão física publicada pela fonte ainda. Volta daqui a pouco.</p>';
       return;
     }
     conteudo.innerHTML = '<div class="grade-expansoes">' + expansoes.map((e) => {
       const r = progressoExpansaoFisica(colecao, e.id, e.total_cartas);
-      const simbolo = e.simbolo && /^https?:\/\//.test(e.simbolo)
-        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(e.simbolo)}" alt="">`
+      const arte = [e.simbolo, e.logo].find((u) => u && /^https?:\/\//.test(u));
+      const simbolo = arte
+        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(arte)}" alt="">`
         : (e.simbolo ? `<span class="chip">${escapar(e.simbolo)}</span>` : "");
       const progresso = r.unicas || r.wishlist
         ? `<div class="progresso-destaque">${escapar(r.unicas)}/${escapar(e.total_cartas)} <span>(${escapar(r.pct)}%)</span></div>
@@ -113,6 +117,7 @@ async function iniciar() {
         ${simbolo}
         <h2>${escapar(e.nome)}</h2>
         <div class="meta">${escapar(e.id)} · ${escapar(e.total_cartas)} cartas</div>
+        ${e.arte === "sem_arte" ? '<div class="barra-texto">Arte ainda não publicada na fonte.</div>' : ""}
         ${progresso}
       </a>`;
     }).join("") + "</div>";

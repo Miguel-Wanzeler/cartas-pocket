@@ -258,7 +258,7 @@ async function carregarPokedex() {
       <div class="numero-grande">${escapar(dados.registradas)}<span class="periodo">/${escapar(dados.total_referencia)} espécies (${escapar(dados.pct)}%)</span></div>
       <div class="barra"><div class="barra-preenchida" style="width:${Math.min(100, dados.pct)}%"></div></div>
       <div class="grade-raras">${(dados.especies || []).slice(0, 60).map((e) =>
-        `<div class="bolso tenho">${e.imagem_pequena ? `<img loading="lazy" src="${escapar(e.imagem_pequena)}" alt="${escapar(e.nome || "")}">` : ""}<div class="detalhe">#${escapar(e.dex)} ${escapar(e.nome || "")}</div></div>`).join("")}</div>
+        `<div class="bolso tenho">${imagemCartaHTML({ nome: e.nome, imagem: e.imagem, imagem_pequena: e.imagem_pequena })}<div class="detalhe">#${escapar(e.dex)} ${escapar(e.nome || "")}</div></div>`).join("")}</div>
       <p class="detalhe">${escapar(dados.aviso || "")}</p>`;
   } catch (e) { alvo.innerHTML = `<p class="sub">${escapar(e.message)} <a href="/entrar.html">Entrar</a></p>`; }
 }

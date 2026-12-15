@@ -44,6 +44,18 @@ _SET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,19}$")
 _CARTA_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.]{0,19}-[A-Za-z0-9]{1,12}$")
 _POCKET_RE = re.compile(r"^([A-Z]\d[a-z]?|P-A)$")
 
+# Verificado em produção em 2026-12-15 (relatório de imagens): a fonte
+# declara cartas mas retorna zero (vazias) ou retorna cartas sem
+# nenhuma arte publicada (sem_arte). Lista esconde as vazias e rotula
+# as sem arte; a página da expansão continua acessível e o aviso lá é
+# calculado das cartas reais. Rever na revisão semanal: quando a
+# TCGdex publicar, tirar daqui.
+_EXPANSOES_VAZIAS_FONTE = {"wp", "jumbo", "sp", "rc"}
+_EXPANSOES_SEM_ARTE_FONTE = {
+    "swsh4.5sv", "mep", "sm7.5", "swsh12.5gg", "mfb",
+    "swsh9tg", "swsh10tg", "swsh11tg", "swsh12tg", "30th-c",
+}
+
 
 class FisicaNaoEncontrada(Exception):
     """Expansão/carta não existe na TCGdex (ou é do Pocket)."""
@@ -164,6 +176,9 @@ class ClienteFisicas(ClienteTCGdex):
                                         atual.get("total_cartas") or 0),
                     "oficiais": max(contagem.get("official") or 0,
                                     atual.get("oficiais") or 0),
+                    "arte": ("vazia" if set_id in _EXPANSOES_VAZIAS_FONTE
+                             else "sem_arte"
+                             if set_id in _EXPANSOES_SEM_ARTE_FONTE else None),
                 })
         # Ordem da fonte (cronológica): pt manda; só-en entram no fim.
         ordem_pt = [s.get("id") for s in listas["pt"]
@@ -228,6 +243,12 @@ class ClienteFisicas(ClienteTCGdex):
             "oficiais": max(contagem_pt.get("official") or 0,
                             contagem_en.get("official") or 0),
             "cartas": cartas,
+            "sem_imagem": sum(1 for c in cartas if not c["imagem"]),
+            "aviso_dados": (
+                "A fonte de dados (TCGdex) ainda não publicou a imagem de "
+                f"{sum(1 for c in cartas if not c['imagem'])} carta(s) "
+                "desta expansão; elas aparecem assim que forem publicadas."
+                if any(not c["imagem"] for c in cartas) else None),
         }
         return resultado, bool(stale or stale_rar)
 
@@ -326,6 +347,8 @@ class ClienteFisicas(ClienteTCGdex):
                 "expansao_id": set_id or None,
                 "expansao": nome_expansao.get(set_id) or set_id or None,
             })
+        # Com imagem primeiro: promo sem arte na fonte não abre a busca.
+        resultados.sort(key=lambda c: (not c["imagem"],))
         truncado = len(resultados) > limite
         return resultados[:limite], truncado, stale
 

@@ -201,7 +201,8 @@ def test_expansao_nova_cai_para_ingles_e_nao_cacheia_vazio(tmp_path):
     assert expansao["nome"] == "Desfile Onírico"  # nome da expansão em pt
     assert [c["nome"] for c in expansao["cartas"]] == ["Ledyba", "Ledian"]
     assert expansao["cartas"][0]["imagem"].endswith("/high.webp")
-    # Sem imagem na fonte: URL padrão montada + aviso honesto.
-    assert expansao["cartas"][1]["imagem"].startswith(
-        "https://assets.tcgdex.net/en/tcgp/B2/002")
+    # Sem imagem na fonte: nenhuma URL inventada (B2a gerava 131
+    # URLs 404) + aviso honesto; tela mostra placeholder.
+    assert expansao["cartas"][1]["imagem"] is None
+    assert expansao["cartas"][1]["imagem_pequena"] is None
     assert expansao["sem_imagem"] == 1 and expansao["aviso_dados"]
