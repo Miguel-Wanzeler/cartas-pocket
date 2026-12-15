@@ -33,17 +33,20 @@ MAX_SESSOES = 10  # teto de dispositivos logados por conta
 
 # Catálogo de temas: pra adicionar tema novo, entra uma linha aqui +
 # bloco html[data-tema="<id>"] no CSS + id em frontend/js/tema.js.
-# Floresta é o padrão grátis; os demais são Premium (só Premium troca,
-# escolha salva na conta; grátis pré-visualiza com aviso).
+# Pokébola é o tema oficial/padrão pra todo mundo, com cartas de
+# fundo de vários Pokémon. Os demais temas são Premium (só Premium
+# troca, escolha salva na conta; grátis pré-visualiza com aviso).
+# Premium: fundo vira só cartas do Pokémon favorito escolhido.
+TEMA_PADRAO = "pokebola"
 TEMAS = [
-    {"id": "floresta", "nome": "Floresta de vidro", "premium": False,
-     "descricao": "O padrão: verde-floresta escuro com vidro translúcido."},
+    {"id": "pokebola", "nome": "Pokébola", "premium": False,
+     "descricao": "O tema oficial: vermelho, branco e preto, com cartas de vários Pokémon de fundo."},
+    {"id": "floresta", "nome": "Floresta de vidro", "premium": True,
+     "descricao": "Verde-floresta escuro com vidro translúcido."},
     {"id": "clareira", "nome": "Clareira", "premium": True,
      "descricao": "A floresta de dia, clara e leve."},
     {"id": "energia", "nome": "Energia", "premium": True,
      "descricao": "Marinho com amarelo elétrico e Pokémon de fundo."},
-    {"id": "pokebola", "nome": "Pokébola", "premium": True,
-     "descricao": "Vermelho, branco e preto, com Pokémon de fundo."},
 ]
 TEMAS_IDS = {t["id"] for t in TEMAS}
 

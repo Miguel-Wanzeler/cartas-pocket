@@ -23,11 +23,10 @@ async function aplicarTema(tema) {
   try {
     await enviarJSON("/api/tema", "PUT", { tema });
     try { sessionStorage.removeItem("cp-tema-preview"); } catch (e) {}
-    if (tema && tema !== "floresta") {
-      document.documentElement.dataset.tema = tema;
+    document.documentElement.dataset.tema = tema;
+    if (tema && tema !== "pokebola") {
       localStorage.setItem("cp-tema", tema);
     } else {
-      delete document.documentElement.dataset.tema;
       localStorage.removeItem("cp-tema");
     }
     mostrar("aviso", "Tema salvo na tua conta. 💀");
@@ -56,7 +55,7 @@ async function carregarTemas() {
     alvo.innerHTML = `<h2>Temas</h2>
       <p class="sub">${dados.premium
         ? "Escolhe teu tema: fica salvo na conta e vale em todas as páginas e dispositivos. Novos temas entram no catálogo com o tempo."
-        : "No grátis o tema é a Floresta de vidro. Premium troca de tema quando quiser, com a escolha salva na conta — e novos temas entram no catálogo com o tempo. Pré-visualiza aí:"}</p>
+        : "O tema oficial é a Pokébola. Premium troca de tema quando quiser, com a escolha salva na conta — e novos temas entram no catálogo com o tempo. Pré-visualiza aí:"}</p>
       <div class="temas-grade">${cartoes}</div>
       <p class="sub">E no <a href="/perfil.html">Perfil</a>, Premium escolhe o Pokémon favorito de fundo.</p>`;
     alvo.querySelectorAll("[data-tema-escolher]").forEach((btn) => {
@@ -116,7 +115,7 @@ async function iniciar() {
           <li>Fichários compartilháveis ilimitados (grátis: 1)</li>
           <li>Selo Premium no perfil de trocas</li>
           <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
-          <li>Catálogo de temas Premium (Clareira, Energia, Pokébola e os próximos): troca quando quiser, escolha salva na conta + Pokémon favorito de fundo e no perfil</li>
+          <li>Catálogo de temas Premium (Floresta de vidro, Clareira, Energia e os próximos): troca quando quiser, escolha salva na conta + fundo só com cartas do teu Pokémon favorito</li>
         </ul>
         ${dados.premium
           ? '<p class="sub">Premium ativo na tua conta. 💀</p>'
@@ -143,7 +142,7 @@ async function iniciar() {
           <li>Adicionar rápido pelo telefone, em lote</li>
           <li>1 conta, coleção na nuvem, login com Google ou e-mail</li>
           <li>Exportar tua coleção em CSV</li>
-          <li>Tema Floresta de vidro (temas extras são Premium, com pré-visualização)</li>
+          <li>Tema oficial Pokébola (temas extras são Premium, com pré-visualização)</li>
         </ul>
       </section>
       ${cartoes}

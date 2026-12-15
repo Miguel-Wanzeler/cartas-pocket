@@ -385,8 +385,9 @@ a,button,input,select{transition:transform .16s ease,border-color .16s ease,back
 @media(min-width:700px){.barra-app a{font-size:.8rem;padding:.55rem .5rem}}
 
 /* ---- Tema Pokébola: vermelho/branco/preto, círculo dividido genérico.
-   Linguagem de cores, sem logo/marca oficial. Pokémon de fundo em
-   marca d'água (artes da TCGdex já usadas no app). ---- */
+   Linguagem de cores, sem logo/marca oficial. É o tema oficial/
+   padrão, com cartas de vários Pokémon de fundo. Premium com
+   favorito escolhido: fundo vira só cartas dele. ---- */
 html[data-tema="pokebola"]{
   --floresta:#17181c; --floresta2:#23242a; --fundo:#101114;
   --vidro:rgba(255,255,255,.08); --vidro-forte:rgba(255,255,255,.13);
@@ -400,15 +401,19 @@ html[data-tema="pokebola"] body{
     linear-gradient(180deg,#b91f16 0,#e3352c 26%,#17181c 26.2%,#17181c 28.5%,#26272e 28.7%,#141519 100%);
   background-attachment:fixed;
 }
-/* artes grandes espiando das bordas, acima do fundo e abaixo do conteúdo;
-   cards translúcidos deixam a arte aparecer através do vidro */
+/* fundo variado: cartas de vários Pokémon espiando das bordas */
 html[data-tema="pokebola"] body::before{
-  opacity:.5;filter:none;z-index:0;
+  opacity:.45;filter:none;z-index:0;
   background:
-    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/250px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 46%/270px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/230px no-repeat;
+    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/230px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 42%/250px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/210px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/10/high.webp") left -60px top 8%/190px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/63/high.webp") right -50px top 48%/180px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base3/5/high.webp") left -50px bottom -60px/200px no-repeat;
 }
+/* Premium com favorito: fundo do tema sai, entram só cartas dele */
+body.favorito-ativo::before{background:none!important;opacity:0!important}
 html[data-tema="pokebola"] body::after{background:radial-gradient(120% 90% at 50% 42%,transparent 62%,rgba(0,0,0,.28) 100%)}
 html[data-tema="pokebola"] .hero,html[data-tema="pokebola"] .expansao,
 html[data-tema="pokebola"] .carta,html[data-tema="pokebola"] .painel,
@@ -433,8 +438,14 @@ html[data-tema="pokebola"] .barra-app{background:rgba(20,20,24,.88)}
   html[data-tema="pokebola"] header,html[data-tema="pokebola"] .ferramentas{background:rgba(20,20,24,.88)}
 }
 /* Pokémon favorito (Premium): marca d'água em qualquer tema */
-.favorito-fundo{position:fixed;right:-30px;bottom:70px;width:min(300px,55vw);z-index:0;
-  opacity:.18;pointer-events:none;filter:drop-shadow(0 18px 30px rgba(0,0,0,.45))}
+.favorito-fundo{position:fixed;z-index:0;width:min(240px,48vw);
+  opacity:.4;pointer-events:none;filter:drop-shadow(0 18px 30px rgba(0,0,0,.45))}
+.favorito-fundo.pos-0{right:-60px;top:64px}
+.favorito-fundo.pos-1{left:-70px;top:40%}
+.favorito-fundo.pos-2{right:-50px;bottom:-60px}
+.favorito-fundo.pos-3{left:-50px;top:8%}
+.favorito-fundo.pos-4{right:-40px;top:48%}
+.favorito-fundo.pos-5{left:-40px;bottom:-50px}
 .favorito-perfil{display:flex;gap:16px;align-items:center}
 .favorito-perfil img{width:92px;border-radius:14px;box-shadow:0 12px 26px rgba(0,0,0,.4)}
 .resultados-favorito{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;margin-top:12px}

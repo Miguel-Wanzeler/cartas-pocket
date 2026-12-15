@@ -151,7 +151,7 @@ def test_pwa_manifest_service_worker_e_icones():
     dados = manifesto.json()
     assert dados["name"] == "Cartas Pocket"
     assert dados["display"] == "standalone"
-    assert dados["theme_color"] == "#0b2117"
+    assert dados["theme_color"] == "#c1271d"  # tema oficial Pokébola
     tamanhos = {i["sizes"] for i in dados["icons"]}
     assert {"192x192", "512x512"} <= tamanhos
     assert any(i.get("purpose") == "maskable" for i in dados["icons"])

@@ -368,7 +368,7 @@ function secaoFavoritoHTML(eu) {
     return `<section class="painel">
       <p class="secao-rotulo"><span class="chip">Premium</span></p>
       <h2>🔒 Pokémon favorito de fundo</h2>
-      <p class="sub">No Premium, tu escolhe teu Pokémon favorito e ele aparece de fundo no app inteiro e aqui no perfil, em qualquer tema.</p>
+      <p class="sub">No Premium, tu escolhe teu Pokémon favorito e o fundo do app vira só cartas dele — ex.: Gengar, só Gengar nas bordas.</p>
       <div class="acoes-conta"><a class="botao-principal botao-link-grande" href="/planos.html">Desbloquear no Premium</a></div>
     </section>`;
   }
@@ -379,7 +379,7 @@ function secaoFavoritoHTML(eu) {
     ${fav ? `<div class="favorito-perfil"><img src="${escapar(fav.imagem)}" alt="Carta do ${escapar(fav.nome)}">
       <div><strong>${escapar(fav.nome)}</strong>
       <p class="sub">Aparecendo de fundo no app e no teu perfil. Busca outro pra trocar.</p></div></div>`
-      : '<p class="sub">Busca teu Pokémon favorito: ele vira fundo do app inteiro e aparece aqui no perfil.</p>'}
+      : '<p class="sub">Busca teu Pokémon favorito: o fundo vira só cartas dele, no app inteiro e aqui no perfil.</p>'}
     <div class="ferramentas">
       <input id="favorito-busca" type="search" placeholder="Buscar Pokémon… ex.: Charizard" autocomplete="off">
     </div>
