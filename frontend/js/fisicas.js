@@ -1,0 +1,124 @@
+"use strict";
+
+/* Físicas: busca em todas as expansões físicas + lista de expansões.
+   Coleção física é separada da Pocket (ver comum.js). */
+
+let timerBusca = null;
+
+async function desenharResumo() {
+  const alvo = document.getElementById("resumo");
+  const colecao = lerColecaoFisica();
+  const r = resumoFisicas(colecao);
+  if (!r.unicas && !r.wishlist) {
+    alvo.innerHTML = `<section class="painel">
+      <h2>Tua coleção física tá vazia por aqui</h2>
+      <p class="sub">Busca uma carta acima ou abre uma expansão e marca com + o que tu tem no fichário. Repetida? Marca "pra troca" e publica em <a href="/trocas.html">Trocas</a>.</p>
+    </section>`;
+    return;
+  }
+  alvo.innerHTML = `<section class="painel">
+    <p style="margin:.2rem 0"><span class="numero-grande">${r.unicas}</span>
+      <strong>cartas únicas</strong> · ${r.copias} cópias · ❤️ ${r.wishlist} na wishlist ·
+      ⇄ ${r.paraTroca} pra troca</p>
+    <p class="sub" id="resumo-valor" style="margin:0">Calculando valor de referência…</p>
+    <div class="acoes-conta">
+      <a class="botao-secundario botao-link-grande" href="/trocas.html">Publicar repetidas pra troca</a>
+      <a class="botao-secundario botao-link-grande" href="/perfil.html">Ver valor no Perfil</a>
+    </div>
+  </section>`;
+  try {
+    const valor = await buscarValorFisico();
+    const linha = document.getElementById("resumo-valor");
+    if (!linha) return;
+    const cambio = rotuloCambio(valor.cambio);
+    linha.textContent =
+      `Valor de referência da coleção: ${formatarBRL(valor.total_brl)}` +
+      (valor.sem_preco ? ` (${valor.sem_preco} carta(s) ainda sem preço, fora da conta)` : "") +
+      (cambio ? ` · ${cambio}` : "");
+  } catch (e) {
+    const linha = document.getElementById("resumo-valor");
+    if (linha) linha.textContent = "Valor de referência indisponível agora.";
+  }
+}
+
+async function buscar(termo) {
+  const resultados = document.getElementById("resultados");
+  const contador = document.getElementById("contador");
+  if (termo.trim().length < 2) {
+    resultados.innerHTML = "";
+    contador.textContent = termo.trim()
+      ? "Digita pelo menos 2 letras pra buscar." : "";
+    return;
+  }
+  resultados.innerHTML = '<p class="sub">Buscando nas expansões físicas…</p>';
+  try {
+    const dados = await buscarJSON(
+      "/api/fisicas/buscar?q=" + encodeURIComponent(termo.trim()) + "&limite=60");
+    const cartas = dados.resultados || [];
+    contador.textContent = cartas.length
+      ? `${cartas.length} carta(s) encontrada(s)${dados.truncado ? " — mostrando as primeiras, refina a busca pra ver o resto" : ""}.`
+      : "Nada encontrado com esse termo. Tenta o nome ou o código da carta.";
+    resultados.innerHTML = cartas.length
+      ? '<div class="grade-cartas">' + cartas.map((c) =>
+          cartaoFisicoHTML(c, lerColecaoFisica(), { mostrarExpansao: true })).join("") + "</div>"
+      : "";
+    ligarControlesFisicos(resultados, () => desenharResumo());
+  } catch (erro) {
+    contador.textContent = "";
+    resultados.innerHTML = `<div class="erro">${escapar(erro.message)}</div>`;
+  }
+}
+
+function progressoExpansaoFisica(colecao, expansaoId, total) {
+  let unicas = 0, copias = 0, wishlist = 0, paraTroca = 0;
+  for (const [id, item] of Object.entries(colecao)) {
+    if (!id.startsWith(expansaoId + "-")) continue;
+    const normal = normalizarItemFisico(item);
+    if (normal.qtd > 0) { unicas += 1; copias += normal.qtd; }
+    if (normal.wish) wishlist += 1;
+    paraTroca += normal.qtd_troca;
+  }
+  return { unicas, copias, wishlist, paraTroca, pct: percentual(unicas, total) };
+}
+
+async function iniciar() {
+  await iniciarColecaoFisica();
+  desenharResumo();
+  const busca = document.getElementById("busca");
+  busca.addEventListener("input", () => {
+    clearTimeout(timerBusca);
+    timerBusca = setTimeout(() => buscar(busca.value), 300);
+  });
+  const conteudo = document.getElementById("conteudo");
+  try {
+    const dados = await buscarJSON("/api/fisicas/expansoes");
+    avisoCacheVencido(document.getElementById("aviso-cache"), dados.cache_vencido);
+    const colecao = lerColecaoFisica();
+    const expansoes = [...(dados.expansoes || [])].reverse(); // mais nova primeiro
+    if (!expansoes.length) {
+      conteudo.innerHTML = '<p class="sub">Nenhuma expansão física publicada pela fonte ainda. Volta daqui a pouco.</p>';
+      return;
+    }
+    conteudo.innerHTML = '<div class="grade-expansoes">' + expansoes.map((e) => {
+      const r = progressoExpansaoFisica(colecao, e.id, e.total_cartas);
+      const simbolo = e.simbolo && /^https?:\/\//.test(e.simbolo)
+        ? `<img class="simbolo-expansao" loading="lazy" src="${escapar(e.simbolo)}" alt="">`
+        : (e.simbolo ? `<span class="chip">${escapar(e.simbolo)}</span>` : "");
+      const progresso = r.unicas || r.wishlist
+        ? `<div class="progresso-destaque">${r.unicas}/${e.total_cartas} <span>(${r.pct}%)</span></div>
+           <div class="barra"><div style="width:${r.pct}%"></div></div>
+           <div class="barra-texto">${r.copias} cópias na coleção${r.wishlist ? ` · ❤️ ${r.wishlist} na wishlist` : ""}${r.paraTroca ? ` · ⇄ ${r.paraTroca} pra troca` : ""}</div>`
+        : '<div class="barra-texto">Toca pra abrir e marcar tuas cartas.</div>';
+      return `<a class="expansao" href="/fisica-expansao.html?id=${encodeURIComponent(e.id)}">
+        ${simbolo}
+        <h2>${escapar(e.nome)}</h2>
+        <div class="meta">${escapar(e.id)} · ${e.total_cartas} cartas</div>
+        ${progresso}
+      </a>`;
+    }).join("") + "</div>";
+  } catch (erro) {
+    conteudo.innerHTML = `<div class="erro">${escapar(erro.message)}</div>`;
+  }
+}
+
+iniciar();

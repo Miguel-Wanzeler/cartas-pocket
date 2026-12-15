@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cartas Pocket — expansões e minha coleção</title>
-<meta name="description" content="Acompanhe as expansões do TCG Pocket, marque as cartas que você tem e veja se vale abrir o próximo pacote. Fan app gratuito.">
+<title>Cartas Pocket — cartas físicas, Pocket e trocas</title>
+<meta name="description" content="Coleção de cartas físicas com preço de referência e trocas, mais as expansões do TCG Pocket e quanto falta pra completar. Fan app gratuito.">
 <meta name="theme-color" content="#0b2117">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,12 +18,12 @@
 <body>
 <header>
   <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
-  <nav class="nav-topo" aria-label="Navegação principal"><a href="/" class="ativo" aria-current="page">Expansões</a><a href="/colecao.html">Coleção</a><a href="/planos.html">Planos</a><a href="/entrar.html">Conta</a></nav>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/" class="ativo" aria-current="page">Pocket</a><a href="/trocas.html">Trocas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
 </header>
 <main>
   <section class="hero">
     <h1>Tua coleção, no bolso.</h1>
-    <p>Escolhe uma expansão, marca as cartas que tu já tem e vê quanto falta pra completar.</p>
+    <p>Cartas físicas com preço de referência e trocas, e a coleção do Pocket separada — cada uma no seu lugar.</p>
     <img class="simbolo" src="/img/logo.svg" alt="Símbolo do Cartas Pocket: carta com folha e losango">
   </section>
   <section class="instalar" id="instalar" hidden>
@@ -32,7 +32,21 @@
     <p id="instalar-texto">Adiciona o Cartas Pocket à tela inicial e abre igual app, em tela cheia.</p>
     <button type="button" id="btn-instalar" hidden>Instalar agora</button></div>
   </section>
-  <h1>Expansões</h1>
+  <div class="grade-atalhos">
+    <a class="expansao atalho" href="/fisicas.html">
+      <span class="chip pessego">Cartas físicas</span>
+      <h2>Minha coleção física</h2>
+      <div class="meta">Expansões do TCG físico, condição, idioma, wishlist e preço de referência em R$.</div>
+    </a>
+    <a class="expansao atalho" href="/trocas.html">
+      <span class="chip pessego">Trocas</span>
+      <h2>Trocar com outros colecionadores</h2>
+      <div class="meta">Publica as repetidas que tu marcou pra troca e propõe trocas — sem pagamento no app.</div>
+    </a>
+  </div>
+  <p class="secao-rotulo"><span class="chip">Pocket · digital</span></p>
+  <h1>Expansões do Pocket</h1>
+  <p class="sub">A coleção digital do TCG Pocket, separada das físicas. <a href="/adicionar.html">Adicionar cartas rápido</a>.</p>
   <p class="aviso" id="aviso-cache" hidden></p>
   <div id="conteudo"><p class="sub">Carregando expansões…</p></div>
 </main>
@@ -41,6 +55,6 @@
 <p><a href="/planos.html">Planos: Grátis e Premium</a></p></footer>
 <script src="/js/comum.js"></script>
 <script src="/js/home.js"></script>
-<nav class="barra-app" aria-label="Navegação do app"><a href="/" class="ativo"><span class="icone" aria-hidden="true">🃏</span>Expansões</a><a href="/colecao.html"><span class="icone" aria-hidden="true">◆</span>Coleção</a><a href="/entrar.html"><span class="icone" aria-hidden="true">●</span>Conta</a></nav>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/" class="ativo"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
 </body>
 </html>

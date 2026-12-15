@@ -216,6 +216,21 @@ def encerrar_sessao(token: str | None) -> None:
 def excluir_usuario(usuario_id: int) -> None:
     conn = conectar()
     try:
+        # Cartas físicas/trocas (tabelas criadas sob demanda pelos
+        # módulos fisicas/trocas): apaga explícito, além do CASCADE.
+        tabelas = {r["name"] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()}
+        if "propostas" in tabelas and "ofertas" in tabelas:
+            conn.execute(
+                "DELETE FROM propostas WHERE de_usuario = ? OR oferta_id IN "
+                "(SELECT id FROM ofertas WHERE usuario_id = ?)",
+                (usuario_id, usuario_id))
+        if "ofertas" in tabelas:
+            conn.execute("DELETE FROM ofertas WHERE usuario_id = ?",
+                         (usuario_id,))
+        if "colecao_fisica" in tabelas:
+            conn.execute("DELETE FROM colecao_fisica WHERE usuario_id = ?",
+                         (usuario_id,))
         conn.execute("DELETE FROM identidades WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM colecao WHERE usuario_id = ?", (usuario_id,))
         conn.execute("DELETE FROM sessoes WHERE usuario_id = ?", (usuario_id,))

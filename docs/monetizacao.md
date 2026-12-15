@@ -3,13 +3,18 @@
 Valores de trabalho (editáveis por env, sem mexer no código):
 - **Grátis:** R$ 0 — coleção completa, quantidade, wishlist até 100 cartas
   (`WISHLIST_LIMITE_GRATIS`), "vale abrir esse pacote?", 1 conta na nuvem,
-  login Google/e-mail. O básico nunca entra em paywall.
+  login Google/e-mail, perfil com pontuação de coleção por raridade
+  (carta digital não tem preço de mercado: pontos, nunca R$) e adicionar
+  rápido pelo telefone (busca em todas as expansões, lote, foto com
+  leitura de texto local quando o navegador suporta). O básico nunca
+  entra em paywall.
 - **Premium mensal:** R$ 9,90/mês (`PREMIUM_MENSAL_CENTAVOS=990`)
 - **Premium anual:** R$ 79,90/ano (`PREMIUM_ANUAL_CENTAVOS=7990`, ~33% off)
 
 ## O que o Premium libera (já no código)
 - Estatísticas avançadas: por raridade/expansão + faltantes mais raras
-  (`GET /api/premium/estatisticas`)
+  (`GET /api/premium/estatisticas`) e o detalhe da pontuação no perfil
+  (pontos por raridade/expansão, repetidas, faltantes mais raras)
 - Wishlist ilimitada
 - Exportar coleção em CSV (`GET /api/premium/exportar.csv`)
 - Tema extra **Clareira** (identidade alternativa clara)

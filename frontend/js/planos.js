@@ -75,8 +75,10 @@ async function iniciar() {
         <h2>${escapar(p.rotulo)}</h2>
         <div class="numero-grande">${escapar(p.preco)}<span class="periodo">${escapar(p.periodo)}</span></div>
         <ul>
-          <li>Estatísticas avançadas por raridade e expansão</li>
+          <li>Detalhe da pontuação Pocket: pontos por raridade e por expansão</li>
           <li>Faltantes mais raras da tua coleção</li>
+          <li>Detalhe do valor da coleção física: por expansão e por condição, além do total</li>
+          <li>Alertas de preço e de troca nas cartas físicas que tu procura</li>
           <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
           <li>Tema extra Clareira</li>
         </ul>
@@ -92,9 +94,14 @@ async function iniciar() {
         <h2>Grátis</h2>
         <div class="numero-grande">R$ 0</div>
         <ul>
-          <li>Coleção completa com quantidade por carta</li>
+          <li>Coleção Pocket completa com quantidade por carta</li>
+          <li>Coleção física completa: condição, idioma, wishlist e repetidas pra troca</li>
+          <li>Preço de referência das físicas e valor total da coleção física em R$</li>
+          <li>Trocas com outros colecionadores (sem pagamento no app)</li>
           <li>Wishlist até ${dados.wishlist_limite_gratis} cartas</li>
           <li>“Vale abrir esse pacote?”</li>
+          <li>Perfil com pontuação Pocket por raridade</li>
+          <li>Adicionar rápido pelo telefone, em lote</li>
           <li>1 conta, coleção na nuvem, login com Google ou e-mail</li>
           <li>Exportar tua coleção em CSV</li>
         </ul>

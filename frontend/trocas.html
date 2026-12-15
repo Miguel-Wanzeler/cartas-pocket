@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trocas de cartas físicas — Cartas Pocket</title>
+<meta name="description" content="Ofertas de troca de cartas físicas entre colecionadores: publica tuas repetidas e propõe trocas. Sem pagamento no app.">
+<meta name="theme-color" content="#0b2117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartas Pocket">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html" class="ativo" aria-current="page">Trocas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
+</header>
+<main>
+  <p class="secao-rotulo"><span class="chip pessego">Trocas · cartas físicas</span></p>
+  <h1>Trocas</h1>
+  <p class="sub">Repetida de um, faltante de outro. Publica o que tu marcou pra troca na coleção física e propõe troca nas ofertas dos outros.</p>
+
+  <section class="painel painel-seguranca">
+    <h2>Troca segura, combinada entre vocês</h2>
+    <ul>
+      <li><strong>Sem pagamento no app:</strong> aqui é só troca de carta por carta — o app não recebe, não guarda e não repassa dinheiro.</li>
+      <li><strong>Entrega por conta de vocês:</strong> presencial em lugar público e movimentado é o mais seguro; se for envio pelos Correios, combinem antes quem paga o frete e usem rastreio.</li>
+      <li><strong>Sem contato público:</strong> nenhum telefone, e-mail ou endereço aparece nas ofertas. Só compartilhe contato na mensagem da proposta, se quiser, e de preferência depois de a troca ser aceita.</li>
+      <li>Confere condição e idioma na carta de verdade antes de fechar, e desconfia de proposta boa demais.</li>
+    </ul>
+  </section>
+
+  <p class="erro" id="erro" hidden></p>
+  <p class="aviso" id="aviso" hidden></p>
+
+  <h2 class="titulo-secao">Ofertas da comunidade</h2>
+  <div class="ferramentas">
+    <input type="search" id="busca" placeholder="Buscar oferta por carta ou expansão…" aria-label="Buscar oferta de troca">
+  </div>
+  <div id="ofertas"><p class="sub">Carregando ofertas…</p></div>
+
+  <h2 class="titulo-secao">Publicar minhas repetidas</h2>
+  <div id="publicar"><p class="sub">Carregando tua coleção física…</p></div>
+
+  <h2 class="titulo-secao">Minhas ofertas e propostas</h2>
+  <div id="minhas"><p class="sub">Carregando…</p></div>
+</main>
+<footer>
+  <p>Cartas Pocket é um fan app gratuito, sem afiliação com a Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company. Pokémon e os nomes das cartas são marcas dos seus respectivos donos. Dados e imagens das cartas: TCGdex (api.tcgdex.net). As trocas são combinadas diretamente entre os colecionadores; o app não intermedia pagamento nem entrega.</p>
+</footer>
+
+<dialog id="modal-proposta" class="modal" aria-labelledby="modal-titulo">
+  <h2 id="modal-titulo">Propor troca</h2>
+  <div id="modal-oferta"></div>
+  <div class="formulario-conta">
+    <label>Carta que tu oferece (busca pelo nome)
+      <input type="search" id="proposta-busca" placeholder="Ex.: Charizard" autocomplete="off">
+    </label>
+    <div id="proposta-resultados"></div>
+    <p class="sub" id="proposta-escolhida">Nenhuma carta escolhida ainda.</p>
+    <label>Quantidade que tu oferece
+      <input type="number" id="proposta-qtd" min="1" max="99" value="1" inputmode="numeric">
+    </label>
+    <label>Mensagem pra quem publicou (privada, não aparece na oferta)
+      <textarea id="proposta-mensagem" rows="3" maxlength="500" placeholder="Ex.: tenho essa repetida, topa trocar? Posso entregar presencial."></textarea>
+    </label>
+  </div>
+  <p class="erro" id="modal-erro" hidden></p>
+  <div class="acoes-conta">
+    <button type="button" class="botao-principal" id="proposta-enviar">Enviar proposta</button>
+    <button type="button" class="botao-secundario" id="proposta-cancelar">Cancelar</button>
+  </div>
+</dialog>
+
+<script src="/js/comum.js"></script>
+<script src="/js/trocas.js"></script>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html" class="ativo"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
+</body>
+</html>

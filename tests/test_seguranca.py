@@ -33,7 +33,8 @@ def cadastrar(cliente, email="miguel@exemplo.com", senha="senha-forte-123"):
 def test_openapi_fechado_e_headers(cliente):
     assert cliente.get("/openapi.json").status_code == 404
     r = cliente.get("/api/saude")
-    assert "camera=()" in r.headers["permissions-policy"]
+    # câmera só do próprio site: foto p/ adicionar carta (leitura local)
+    assert "camera=(self)" in r.headers["permissions-policy"]
     assert "object-src 'none'" in r.headers["content-security-policy"]
     txt = cliente.get("/.well-known/security.txt").text
     assert "Contact:" in txt and "Expires:" in txt

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minha coleção — Cartas Pocket</title>
-<meta name="description" content="Quanto da coleção do TCG Pocket você já completou, por expansão e no geral.">
+<meta name="description" content="Sua coleção física com valor de referência e quanto da coleção do TCG Pocket você já completou, separados.">
 <meta name="theme-color" content="#0b2117">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,12 +18,15 @@
 <body>
 <header>
   <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
-  <nav class="nav-topo" aria-label="Navegação principal"><a href="/">Expansões</a><a href="/colecao.html" class="ativo" aria-current="page">Coleção</a><a href="/planos.html">Planos</a><a href="/entrar.html">Conta</a></nav>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/colecao.html" class="ativo" aria-current="page">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
 </header>
 <main>
   <h1>Minha coleção</h1>
-  <p class="sub">Logado, salva na nuvem na tua conta. Deslogado, fica só neste navegador.</p>
+  <p class="sub">Físicas e Pocket separadas, cada uma com sua conta. Logado, salva na nuvem; deslogado, fica só neste navegador e mescla no login.</p>
   <p class="aviso" id="aviso-cache" hidden></p>
+  <p class="secao-rotulo"><span class="chip pessego">Físicas · TCG de papel</span></p>
+  <div id="conteudo-fisicas"><p class="sub">Carregando coleção física…</p></div>
+  <p class="secao-rotulo"><span class="chip">Pocket · digital</span></p>
   <div id="conteudo"><p class="sub">Carregando…</p></div>
 </main>
 <footer>
@@ -31,6 +34,6 @@
 <p><a href="/planos.html">Planos: Grátis e Premium</a></p></footer>
 <script src="/js/comum.js"></script>
 <script src="/js/colecao.js"></script>
-<nav class="barra-app" aria-label="Navegação do app"><a href="/"><span class="icone" aria-hidden="true">🃏</span>Expansões</a><a href="/colecao.html" class="ativo"><span class="icone" aria-hidden="true">◆</span>Coleção</a><a href="/entrar.html"><span class="icone" aria-hidden="true">●</span>Conta</a></nav>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/colecao.html" class="ativo"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
 </body>
 </html>

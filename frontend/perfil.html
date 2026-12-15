@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfil — Cartas Pocket</title>
+<meta name="description" content="Teu perfil no Cartas Pocket: conta, plano, pontuação de coleção por raridade e progresso por expansão.">
+<meta name="theme-color" content="#0b2117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartas Pocket">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/">Pocket</a><a href="/trocas.html">Trocas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html" class="ativo" aria-current="page">Perfil</a><a href="/planos.html">Planos</a></nav>
+</header>
+<main>
+  <h1>Perfil</h1>
+  <p class="sub">Conta, plano, o <strong>valor de referência da coleção física</strong> em R$ e a <strong>pontuação do Pocket</strong> em pontos de raridade — separados: carta digital não tem preço de mercado, então nada de valor inventado em dinheiro pra ela.</p>
+  <p class="erro" id="erro" hidden></p>
+  <p class="aviso" id="aviso-cache" hidden></p>
+  <div id="conteudo"><p class="sub">Carregando…</p></div>
+</main>
+<footer>
+  <p>Cartas Pocket é um fan app gratuito, sem afiliação com a Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company. Pokémon e os nomes das cartas são marcas dos seus respectivos donos. Dados e imagens das cartas: TCGdex (api.tcgdex.net).</p>
+<p><a href="/planos.html">Planos: Grátis e Premium</a></p></footer>
+<script src="/js/comum.js"></script>
+<script src="/js/perfil.js"></script>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html" class="ativo"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
+</body>
+</html>

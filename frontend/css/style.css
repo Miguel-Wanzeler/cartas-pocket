@@ -243,3 +243,119 @@ a,button,input,select{transition:transform .16s ease,border-color .16s ease,back
   .grade-planos{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
   .grade-planos .plano{margin:0}
 }
+
+/* ---- Perfil + Adicionar ---- */
+.painel-pontos .numero-grande{font-size:3rem}
+.pesos{margin-top:1rem;position:relative}
+.pesos summary{cursor:pointer;font-weight:750;color:var(--claro1);padding:.4rem 0}
+.grade-raras{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
+.linha-expansao{padding:.7rem 0;border-bottom:1px solid rgba(220,232,198,.16);position:relative}
+.linha-expansao a{font-weight:750;text-decoration:none}
+.linha-expansao span{display:block;color:var(--secundario);font-size:.9rem;margin-top:.15rem}
+.ferramentas-adicionar input{flex:1 1 100%;font-size:1.08rem;padding:.95rem 1.25rem}
+.painel-foto .botao-foto{display:inline-block;text-align:center;cursor:pointer}
+#foto-previa{max-width:220px;width:100%;border-radius:18px;margin-top:.8rem;border:1px solid var(--borda)}
+@media(max-width:480px){
+  .barra-app a{padding:.55rem .7rem;font-size:.8rem}
+  .grade-raras{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+  .painel-pontos .numero-grande{font-size:2.4rem}
+}
+@media(min-width:1024px){
+  .grade-raras{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+}
+
+/* ---- Físicas + Trocas ---- */
+.secao-rotulo{margin:1.2rem 0 .2rem;display:flex;align-items:center;gap:.7rem}
+.titulo-secao{font-size:1.55rem;margin:1.8rem 0 .4rem}
+.grade-atalhos{display:grid;gap:16px;margin:16px 0 6px}
+.atalho h2{font-size:1.35rem}
+.simbolo-expansao{width:44px;height:44px;object-fit:contain;position:relative;filter:drop-shadow(0 6px 12px rgba(2,10,5,.5))}
+.carta .sem-imagem{padding:2rem 0}
+.carta-fisica .detalhe a{color:var(--claro1)}
+.linha-troca{display:flex;align-items:center;justify-content:center;gap:.5rem;margin-top:.55rem;color:var(--secundario);font-size:.88rem;font-weight:700}
+.qtd-btn-pequeno{width:30px;height:30px;font-size:1rem}
+.linha-selects{display:flex;gap:.5rem;margin-top:.6rem}
+.linha-selects label{flex:1;text-align:left;font-size:.78rem;font-weight:700;color:var(--secundario)}
+.linha-selects select{
+  display:block;width:100%;margin-top:.25rem;padding:.5rem .6rem;color:var(--texto);
+  background:rgba(7,22,15,.55);border:1px solid var(--borda);border-radius:14px;
+  font:inherit;font-size:.92rem;backdrop-filter:blur(8px);
+}
+.linha-selects select option{color:var(--tinta)}
+.botao-preco{
+  margin-top:.55rem;width:100%;padding:.58rem;border-radius:99px;cursor:pointer;
+  border:1px solid var(--borda-forte);background:rgba(220,232,198,.14);
+  color:var(--claro1);font-weight:750;font:inherit;font-size:.9rem;backdrop-filter:blur(8px);
+}
+.preco-carta{
+  margin-top:.6rem;padding:.7rem .6rem;border-radius:18px;text-align:center;
+  background:rgba(7,22,15,.55);border:1px solid var(--borda);
+}
+.preco-brl{font-family:var(--serifada);font-size:1.45rem;font-weight:700;color:var(--claro1)}
+.preco-brl.sem-preco{font-size:1.05rem;color:var(--secundario);font-family:inherit}
+.painel-seguranca ul{color:var(--secundario);padding-left:1.2rem;margin:.4rem 0}
+.painel-seguranca li{margin:.45rem 0}
+.painel-seguranca strong{color:var(--texto)}
+.oferta .procura{
+  margin-top:.55rem;padding:.55rem .7rem;border-radius:14px;font-size:.88rem;
+  background:rgba(220,232,198,.12);border:1px solid var(--borda);color:var(--texto);
+}
+.linha-chips{display:flex;gap:.4rem;justify-content:center;flex-wrap:wrap;margin-top:.55rem}
+.rotulo-campo{display:block;text-align:left;font-size:.8rem;font-weight:700;color:var(--secundario);margin-top:.65rem}
+.rotulo-campo input{
+  display:block;width:100%;margin-top:.3rem;padding:.6rem .85rem;color:var(--texto);
+  background:rgba(7,22,15,.5);border:1px solid var(--borda);border-radius:99px;
+  font:inherit;font-size:.92rem;
+}
+.rotulo-campo input::placeholder{color:var(--suave)}
+.proposta{
+  display:flex;gap:14px;align-items:flex-start;position:relative;
+  padding:.9rem 0;border-bottom:1px solid rgba(220,232,198,.16);
+}
+.proposta:last-child{border-bottom:0}
+.proposta img{width:64px;border-radius:10px;box-shadow:0 10px 22px rgba(2,10,5,.45)}
+.proposta .detalhe{color:var(--secundario);font-size:.88rem}
+.mensagem-proposta{color:var(--secundario);margin:.45rem 0;font-style:italic}
+.modal{
+  width:min(560px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;
+  color:var(--texto);border:1px solid var(--borda-forte);border-radius:28px;
+  padding:26px;background:linear-gradient(160deg,rgba(42,74,54,.96),rgba(11,33,23,.97));
+  box-shadow:0 30px 70px rgba(2,10,5,.7);
+}
+.modal::backdrop{background:rgba(3,12,7,.72);backdrop-filter:blur(4px)}
+.modal h2{margin-top:0;font-family:var(--serifada)}
+.formulario-conta textarea{
+  display:block;width:100%;margin-top:.4rem;padding:.85rem 1.15rem;color:var(--texto);
+  background:rgba(7,22,15,.5);border:1px solid var(--borda);border-radius:20px;
+  font-size:1rem;font:inherit;resize:vertical;
+}
+.formulario-conta textarea:focus{outline:2px solid var(--claro2);outline-offset:1px}
+.resultado-proposta{
+  display:flex;align-items:center;gap:.8rem;width:100%;text-align:left;cursor:pointer;
+  margin:.35rem 0;padding:.55rem .8rem;border-radius:18px;color:var(--texto);
+  background:rgba(7,22,15,.5);border:1px solid var(--borda);font:inherit;
+}
+.resultado-proposta img{width:40px;border-radius:7px}
+.resultado-proposta small{display:block;color:var(--secundario)}
+.painel-valor .numero-grande{font-size:2.7rem}
+/* barra inferior agora tem 6 itens: aperta sem quebrar no mobile */
+.barra-app{width:min(560px,calc(100% - 20px))}
+.barra-app a{padding:.5rem .45rem;font-size:.74rem;flex:1}
+@media(min-width:700px){
+  .grade-atalhos{grid-template-columns:1fr 1fr}
+  .barra-app a{font-size:.82rem;padding:.55rem .7rem}
+}
+@media(min-width:1024px){
+  .nav-topo a{padding:.55rem .8rem;font-size:.94rem}
+  .grade-ofertas{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+  .painel-valor .numero-grande{font-size:3.1rem}
+}
+@media(hover:hover) and (pointer:fine){
+  .botao-preco:hover,.resultado-proposta:hover{border-color:var(--borda-forte);color:var(--texto)}
+}
+.erro-flutuante{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:60;
+  width:min(560px,calc(100% - 32px));margin:0;text-align:center;
+  box-shadow:0 20px 46px rgba(2,10,5,.6);
+}
+@media(min-width:1024px){.erro-flutuante{bottom:28px}}

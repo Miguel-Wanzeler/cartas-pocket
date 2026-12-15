@@ -7,6 +7,29 @@ try { const t = localStorage.getItem("cp-tema"); if (t) document.documentElement
    Formato: { "A1-001": {"qtd": 2, "wish": false}, ... } */
 
 const CHAVE_COLECAO = "cartas-pocket-colecao";
+/* Coleção FÍSICA mora separada da Pocket (chave própria, API própria):
+   { "sv03-001": {"qtd":2,"qtd_troca":1,"wish":false,
+                  "condicao":"NM","idioma":"pt"}, ... } */
+const CHAVE_COLECAO_FISICA = "cartas-pocket-colecao-fisica";
+
+const CONDICOES = ["NM", "SP", "MP", "HP"];
+const ROTULOS_CONDICAO = {
+  NM: "NM · quase perfeita", SP: "SP · pouco jogada",
+  MP: "MP · jogada", HP: "HP · bem jogada",
+};
+const IDIOMAS = ["pt", "en", "ja", "es", "de", "fr", "it", "ko", "zh"];
+const ROTULOS_IDIOMA = {
+  pt: "PT · português", en: "EN · inglês", ja: "JP · japonês",
+  es: "ES · espanhol", de: "DE · alemão", fr: "FR · francês",
+  it: "IT · italiano", ko: "KO · coreano", zh: "ZH · chinês",
+};
+
+function rotuloCondicao(condicao) {
+  return ROTULOS_CONDICAO[condicao] || condicao || "condição não informada";
+}
+function rotuloIdioma(idioma) {
+  return ROTULOS_IDIOMA[idioma] || idioma || "idioma não informado";
+}
 
 const RARIDADES = {
   "One Diamond": "◆ 1 losango",
@@ -27,6 +50,7 @@ function rotuloRaridade(raridade) {
 
 let _colecao = null;   // cache em memória da coleção ativa
 let _usuario = null;   // e-mail logado ou null
+let _eu = null;        // {logado,email,tem_senha,premium,premium_ate}
 
 function lerLocal() {
   try {
@@ -67,6 +91,7 @@ async function iniciarColecao() {
   if (_colecao) return _colecao;
   try {
     const eu = await buscarJSON("/api/eu");
+    _eu = eu;
     if (eu.logado) {
       _usuario = eu.email;
       const local = lerLocal();
@@ -77,6 +102,23 @@ async function iniciarColecao() {
       } else {
         _colecao = (await buscarJSON("/api/colecao")).itens;
       }
+      /* Física: mesmo padrão de mescla, mas isolado — se a API física
+         falhar, a Pocket continua funcionando e o local físico fica
+         guardado pra mesclar no próximo login (nada se perde). */
+      try {
+        const localFisica = lerLocalFisica();
+        if (Object.keys(localFisica).length) {
+          const mescladaF = await enviarJSON(
+            "/api/fisicas/colecao/mesclar", "POST",
+            { itens: itensFisicosParaAPI(localFisica) });
+          _colecaoFisica = normalizarColecaoFisica(mescladaF.itens);
+          localStorage.removeItem(CHAVE_COLECAO_FISICA);
+        } else {
+          _colecaoFisica = normalizarColecaoFisica(
+            (await buscarJSON("/api/fisicas/colecao")).itens);
+        }
+        _fisicaNaNuvem = true;
+      } catch (e) { /* física cai para o local, sem quebrar a Pocket */ }
     }
   } catch (e) { /* sem servidor, cai para o local */ }
   if (!_colecao) _colecao = lerLocal();
@@ -225,3 +267,381 @@ function mostrarInstalar(comBotao) {
 }
 
 window.addEventListener("DOMContentLoaded", () => mostrarInstalar(false));
+
+function usuarioAtual() { return _eu; }
+
+function formatarPontos(n) {
+  return Number(n || 0).toLocaleString("pt-BR");
+}
+
+function formatarData(epochSegundos) {
+  if (!epochSegundos) return "";
+  return new Date(epochSegundos * 1000).toLocaleDateString("pt-BR",
+    { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+/* Imagem de carta que falhou vira aviso honesto (onerror inline é
+   bloqueado pelo CSP script-src 'self', então é listener de verdade). */
+document.addEventListener("error", (evento) => {
+  const img = evento.target;
+  if (img && img.tagName === "IMG" && img.closest(".carta")) {
+    const aviso = document.createElement("div");
+    aviso.className = "detalhe";
+    aviso.style.padding = "2rem 0";
+    aviso.textContent = "imagem ainda não publicada";
+    img.replaceWith(aviso);
+  }
+}, true);
+
+/* ============ Cartas FÍSICAS: coleção, preço e controles ============
+   Separado da Pocket em tudo: chave local, API e valor em R$ (preço de
+   referência de mercado, nunca pontuação). Deslogado mora no
+   localStorage; logado, na nuvem, com mescla no login (ver
+   iniciarColecao). */
+
+let _colecaoFisica = null;   // cache em memória da coleção física ativa
+let _fisicaNaNuvem = false;  // true só se a API física respondeu logado
+
+function normalizarItemFisico(item) {
+  const bruto = (item && typeof item === "object") ? item : {};
+  const qtd = Math.max(0, Math.min(999, bruto.qtd | 0));
+  return {
+    qtd,
+    qtd_troca: Math.max(0, Math.min(qtd, bruto.qtd_troca | 0)),
+    wish: !!bruto.wish,
+    condicao: CONDICOES.includes(bruto.condicao) ? bruto.condicao : "NM",
+    idioma: IDIOMAS.includes(bruto.idioma) ? bruto.idioma
+      : ({ jp: "ja", "pt-br": "pt", "en-us": "en" })[bruto.idioma] || "pt",
+  };
+}
+
+/* Aceita o mapa local {id: item} e a lista da API
+   [{carta_id, condicao, idioma, qtd, qtd_troca, wish}]. A API guarda
+   uma linha por carta+condição+idioma; aqui a tela usa um item por
+   carta, então linhas da mesma carta somam (wish é OU) e vale a
+   condição/idioma da linha com mais cópias. */
+function normalizarColecaoFisica(itens) {
+  const limpa = {};
+  const pares = Array.isArray(itens)
+    ? itens.map((item) => [item && item.carta_id, item])
+    : (itens && typeof itens === "object" ? Object.entries(itens) : []);
+  for (const [id, item] of pares) {
+    if (!id) continue;
+    const normal = normalizarItemFisico(item);
+    const atual = limpa[id];
+    if (!atual) { limpa[id] = normal; continue; }
+    const principal = normal.qtd > atual.qtd ? normal : atual;
+    limpa[id] = normalizarItemFisico({
+      qtd: atual.qtd + normal.qtd,
+      qtd_troca: atual.qtd_troca + normal.qtd_troca,
+      wish: atual.wish || normal.wish,
+      condicao: principal.condicao,
+      idioma: principal.idioma,
+    });
+  }
+  return limpa;
+}
+
+function itensFisicosParaAPI(colecao) {
+  return Object.entries(colecao || {}).map(([carta_id, item]) =>
+    Object.assign({ carta_id }, normalizarItemFisico(item)));
+}
+
+/* Valor da coleção física (logado o servidor usa a conta; deslogado,
+   os itens enviados). */
+function buscarValorFisico() {
+  return enviarJSON("/api/fisicas/valor", "POST",
+    { itens: itensFisicosParaAPI(lerColecaoFisica()) });
+}
+
+function lerLocalFisica() {
+  try {
+    return normalizarColecaoFisica(
+      JSON.parse(localStorage.getItem(CHAVE_COLECAO_FISICA) || "{}"));
+  } catch (e) {
+    return {};
+  }
+}
+
+function salvarLocalFisica(colecao) {
+  const limpa = {};
+  for (const [id, item] of Object.entries(colecao)) {
+    const normal = normalizarItemFisico(item);
+    if (normal.qtd > 0 || normal.wish) limpa[id] = normal;
+  }
+  try {
+    localStorage.setItem(CHAVE_COLECAO_FISICA, JSON.stringify(limpa));
+  } catch (e) { /* navegador sem espaço/permissão: segue em memória */ }
+}
+
+/* Chamar nas páginas físicas/trocas/perfil: garante login descoberto e
+   coleção física carregada (nuvem com mescla, ou local). */
+async function iniciarColecaoFisica() {
+  await iniciarColecao();
+  if (!_colecaoFisica) _colecaoFisica = lerLocalFisica();
+  return _colecaoFisica;
+}
+
+function lerColecaoFisica() {
+  return _colecaoFisica || lerLocalFisica();
+}
+
+function itemFisico(colecao, id) {
+  return normalizarItemFisico(colecao ? colecao[id] : null);
+}
+
+function _persistirFisico(id, anterior) {
+  const item = itemFisico(_colecaoFisica, id);
+  if (_usuario && _fisicaNaNuvem) {
+    const enviar = () => enviarJSON("/api/fisicas/colecao", "PUT",
+      Object.assign({ carta_id: id }, item));
+    const promessa = (anterior
+        && (anterior.condicao !== item.condicao
+            || anterior.idioma !== item.idioma))
+      ? enviarJSON("/api/fisicas/colecao", "PUT", {
+          carta_id: id, condicao: anterior.condicao,
+          idioma: anterior.idioma, qtd: 0, qtd_troca: 0, wish: false,
+        }).then(enviar)
+      : enviar();
+    promessa.catch((erro) => {
+      salvarLocalFisica(_colecaoFisica);
+      if (erro && erro.message && !/fetch|network/i.test(erro.message)) {
+        mostrarErroFlutuante(erro.message);
+      }
+    });
+  } else {
+    salvarLocalFisica(_colecaoFisica);
+  }
+}
+
+/* Aviso de erro que aparece em qualquer página (ex.: wishlist cheia). */
+function mostrarErroFlutuante(mensagem) {
+  let caixa = document.getElementById("erro-flutuante");
+  if (!caixa) {
+    caixa = document.createElement("div");
+    caixa.id = "erro-flutuante";
+    caixa.className = "erro erro-flutuante";
+    caixa.setAttribute("role", "alert");
+    document.body.appendChild(caixa);
+  }
+  caixa.textContent = mensagem;
+  caixa.hidden = false;
+  clearTimeout(caixa._timer);
+  caixa._timer = setTimeout(() => { caixa.hidden = true; }, 6000);
+}
+
+/* Aplica um pedaço do item ({qtd}, {qtd_troca}, {wish}, {condicao},
+   {idioma}) com os limites certos: troca nunca passa do que tem. */
+function definirItemFisico(id, mudanca) {
+  _colecaoFisica = lerColecaoFisica();
+  const anterior = itemFisico(_colecaoFisica, id);
+  const item = normalizarItemFisico(Object.assign({}, anterior, mudanca));
+  _colecaoFisica[id] = item;
+  _persistirFisico(id, anterior);
+  return item;
+}
+
+function resumoFisicas(colecao) {
+  let unicas = 0, copias = 0, wishlist = 0, paraTroca = 0;
+  for (const item of Object.values(colecao || {})) {
+    const normal = normalizarItemFisico(item);
+    if (normal.qtd > 0) { unicas += 1; copias += normal.qtd; }
+    if (normal.wish) wishlist += 1;
+    paraTroca += normal.qtd_troca;
+  }
+  return { unicas, copias, wishlist, paraTroca };
+}
+
+/* Dinheiro: null/ausente é "sem preço ainda", nunca R$ 0 inventado. */
+function formatarBRL(valor) {
+  if (valor == null || !isFinite(Number(valor))) return "sem preço ainda";
+  return Number(valor).toLocaleString("pt-BR",
+    { style: "currency", currency: "BRL" });
+}
+
+function formatarMoeda(valor, moeda) {
+  if (valor == null || !isFinite(Number(valor))) return null;
+  return Number(valor).toLocaleString("pt-BR",
+    { style: "currency", currency: moeda });
+}
+
+/* Câmbio sempre rotulado: de onde veio e de quando é. */
+function rotuloCambio(cambio) {
+  if (!cambio || typeof cambio !== "object") return "";
+  const taxa = (valor) => (valor && typeof valor === "object")
+    ? valor.taxa : valor;
+  const partes = [];
+  if (taxa(cambio.eur_brl) != null && isFinite(Number(taxa(cambio.eur_brl)))) {
+    partes.push("€ 1 = " + formatarBRL(taxa(cambio.eur_brl)));
+  }
+  if (taxa(cambio.usd_brl) != null && isFinite(Number(taxa(cambio.usd_brl)))) {
+    partes.push("US$ 1 = " + formatarBRL(taxa(cambio.usd_brl)));
+  }
+  if (!partes.length) return "";
+  const detalhe = [cambio.eur_brl, cambio.usd_brl]
+    .find((valor) => valor && typeof valor === "object" && valor.taxa != null);
+  const data = cambio.data || (detalhe && detalhe.data);
+  const fonte = cambio.fonte || (detalhe && detalhe.fonte);
+  let texto = "Câmbio de referência: " + partes.join(" · ");
+  if (data) texto += " (" + data + ")";
+  if (fonte) texto += " · fonte: " + fonte;
+  return texto;
+}
+
+/* Aceita epoch em segundos ou texto ISO, como a API mandar. */
+function formatarDataHora(valor) {
+  if (!valor) return "";
+  const data = typeof valor === "number"
+    ? new Date(valor * 1000) : new Date(valor);
+  if (isNaN(data.getTime())) return String(valor);
+  return data.toLocaleDateString("pt-BR",
+    { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function imagemCartaHTML(carta) {
+  const url = carta.imagem_pequena || carta.imagem;
+  if (!url) return '<div class="detalhe sem-imagem">sem imagem</div>';
+  return `<img loading="lazy" src="${escapar(url)}" alt="Carta ${escapar(carta.nome || carta.id || "")}">`;
+}
+
+/* Cartão de carta física com todos os controles. Todo dado externo
+   passa por escapar(); os listeners são ligados depois, sem inline. */
+function cartaoFisicoHTML(carta, colecao, opcoes) {
+  const opts = opcoes || {};
+  const item = itemFisico(colecao, carta.id);
+  const tenho = item.qtd > 0;
+  const opcoesCondicao = CONDICOES.map((c) =>
+    `<option value="${c}"${item.condicao === c ? " selected" : ""}>${c}</option>`).join("");
+  const opcoesIdioma = IDIOMAS.map((i) =>
+    `<option value="${i}"${item.idioma === i ? " selected" : ""}>${escapar(ROTULOS_IDIOMA[i].split(" ")[0])}</option>`).join("");
+  const expansao = opts.mostrarExpansao && carta.expansao
+    ? `<div class="detalhe">${carta.expansao_id
+        ? `<a href="/fisica-expansao.html?id=${encodeURIComponent(carta.expansao_id)}">${escapar(carta.expansao)}</a>`
+        : escapar(carta.expansao)}</div>`
+    : "";
+  return `<article class="carta carta-fisica ${tenho ? "tenho" : "nao-tenho"}" data-id="${escapar(carta.id)}">
+    ${imagemCartaHTML(carta)}
+    <div class="nome">${escapar(carta.nome || carta.id)}</div>
+    <div class="detalhe">#${escapar(carta.numero || "—")}${carta.raridade ? " · " + escapar(rotuloRaridade(carta.raridade)) : ""}</div>
+    ${expansao}
+    <div class="quantidade" role="group" aria-label="Quantidade que tenho de ${escapar(carta.nome || carta.id)}">
+      <button type="button" class="qtd-btn" data-fisica="menos" aria-label="Diminuir quantidade">−</button>
+      <span class="qtd-valor" data-fisica-qtd>${item.qtd}</span>
+      <button type="button" class="qtd-btn" data-fisica="mais" aria-label="Aumentar quantidade">+</button>
+    </div>
+    <div class="linha-troca">
+      <span>Pra troca</span>
+      <button type="button" class="qtd-btn qtd-btn-pequeno" data-fisica="troca-menos" aria-label="Diminuir quantidade pra troca">−</button>
+      <span class="qtd-valor" data-fisica-troca>${item.qtd_troca}</span>
+      <button type="button" class="qtd-btn qtd-btn-pequeno" data-fisica="troca-mais" aria-label="Aumentar quantidade pra troca">+</button>
+    </div>
+    <div class="linha-selects">
+      <label>Condição
+        <select data-fisica="condicao" aria-label="Condição da carta">${opcoesCondicao}</select>
+      </label>
+      <label>Idioma
+        <select data-fisica="idioma" aria-label="Idioma da carta">${opcoesIdioma}</select>
+      </label>
+    </div>
+    <button type="button" class="botao-wish ${item.wish ? "ativo" : ""}" data-fisica="wish">
+      ${item.wish ? "❤️ Na wishlist" : "🤍 Wishlist"}
+    </button>
+    <button type="button" class="botao-preco" data-fisica="preco" aria-expanded="false">Ver preço de referência</button>
+    <div class="preco-carta" data-fisica-preco hidden></div>
+  </article>`;
+}
+
+const _precosFisicos = new Map();
+
+async function mostrarPrecoFisico(cartao, id) {
+  const caixa = cartao.querySelector("[data-fisica-preco]");
+  const botao = cartao.querySelector('[data-fisica="preco"]');
+  if (!caixa.hidden) {
+    caixa.hidden = true;
+    botao.setAttribute("aria-expanded", "false");
+    botao.textContent = "Ver preço de referência";
+    return;
+  }
+  caixa.hidden = false;
+  botao.setAttribute("aria-expanded", "true");
+  botao.textContent = "Esconder preço";
+  caixa.innerHTML = '<p class="detalhe">Buscando preço…</p>';
+  try {
+    if (!_precosFisicos.has(id)) {
+      _precosFisicos.set(id, await buscarJSON(
+        "/api/fisicas/carta/" + encodeURIComponent(id)));
+    }
+    const carta = _precosFisicos.get(id);
+    const preco = (carta && carta.preco) || {};
+    const eur = formatarMoeda(preco.cardmarket_eur, "EUR");
+    const usd = formatarMoeda(preco.tcgplayer_usd, "USD");
+    const brl = preco.brl != null ? preco.brl : preco.brl_estimado;
+    const linhas = [];
+    if (brl != null) {
+      linhas.push(`<div class="preco-brl">${escapar(formatarBRL(brl))}</div>`);
+    } else {
+      linhas.push('<div class="preco-brl sem-preco">sem preço ainda</div>');
+    }
+    if (eur) linhas.push(`<div class="detalhe">Cardmarket: ${escapar(eur)}</div>`);
+    if (usd) linhas.push(`<div class="detalhe">TCGplayer: ${escapar(usd)}</div>`);
+    if (preco.fonte || preco.brl_fonte) {
+      linhas.push(`<div class="detalhe">Fonte: ${escapar(preco.brl_fonte || preco.fonte)}</div>`);
+    }
+    if (preco.aviso) {
+      linhas.push(`<div class="detalhe">${escapar(preco.aviso)}</div>`);
+    }
+    if (preco.atualizado_em) {
+      linhas.push(`<div class="detalhe">Atualizado em ${escapar(formatarDataHora(preco.atualizado_em))}</div>`);
+    }
+    const cambio = rotuloCambio(preco.cambio);
+    if (cambio) linhas.push(`<div class="detalhe">${escapar(cambio)}</div>`);
+    linhas.push('<div class="detalhe">Preço de referência de mercado, não é garantia de venda.</div>');
+    caixa.innerHTML = linhas.join("");
+  } catch (erro) {
+    _precosFisicos.delete(id);
+    caixa.innerHTML = `<p class="detalhe">${escapar(erro.message || "Preço indisponível agora.")}</p>`;
+  }
+}
+
+/* Liga os controles de todos os cartões físicos dentro de `raiz`.
+   Atualiza o próprio cartão no lugar (sem redesenhar a grade) e avisa
+   a página via aoMudar(id, item) pra ela atualizar resumos. */
+function ligarControlesFisicos(raiz, aoMudar) {
+  for (const cartao of raiz.querySelectorAll(".carta-fisica")) {
+    const id = cartao.dataset.id;
+    const refletir = (item) => {
+      cartao.classList.toggle("tenho", item.qtd > 0);
+      cartao.classList.toggle("nao-tenho", item.qtd === 0);
+      cartao.querySelector("[data-fisica-qtd]").textContent = item.qtd;
+      cartao.querySelector("[data-fisica-troca]").textContent = item.qtd_troca;
+      const wish = cartao.querySelector('[data-fisica="wish"]');
+      wish.classList.toggle("ativo", item.wish);
+      wish.textContent = item.wish ? "❤️ Na wishlist" : "🤍 Wishlist";
+      if (aoMudar) aoMudar(id, item);
+    };
+    for (const botao of cartao.querySelectorAll("button[data-fisica]")) {
+      botao.addEventListener("click", () => {
+        const atual = itemFisico(lerColecaoFisica(), id);
+        const acao = botao.dataset.fisica;
+        if (acao === "preco") { mostrarPrecoFisico(cartao, id); return; }
+        if (acao === "mais") refletir(definirItemFisico(id, { qtd: atual.qtd + 1 }));
+        else if (acao === "menos") refletir(definirItemFisico(id, { qtd: atual.qtd - 1 }));
+        else if (acao === "troca-mais") {
+          refletir(definirItemFisico(id, {
+            qtd: Math.max(atual.qtd, atual.qtd_troca + 1),
+            qtd_troca: atual.qtd_troca + 1,
+          }));
+        } else if (acao === "troca-menos") {
+          refletir(definirItemFisico(id, { qtd_troca: atual.qtd_troca - 1 }));
+        } else if (acao === "wish") {
+          refletir(definirItemFisico(id, { wish: !atual.wish }));
+        }
+      });
+    }
+    for (const select of cartao.querySelectorAll("select[data-fisica]")) {
+      select.addEventListener("change", () => {
+        refletir(definirItemFisico(id, { [select.dataset.fisica]: select.value }));
+      });
+    }
+  }
+}

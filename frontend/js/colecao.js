@@ -1,7 +1,39 @@
 "use strict";
 
+/* Coleção: física (valor em R$) e Pocket (progresso) em seções
+   separadas e rotuladas — uma não mistura com a outra. */
+
+async function desenharFisicas() {
+  const alvo = document.getElementById("conteudo-fisicas");
+  const colecao = lerColecaoFisica();
+  const r = resumoFisicas(colecao);
+  alvo.innerHTML = `<section class="painel">
+    <div class="numero-grande">${r.unicas} <span style="font-size:1.1rem">cartas físicas únicas</span></div>
+    <p class="sub" style="margin:0">${r.copias} cópias no total · ❤️ ${r.wishlist} na wishlist · ⇄ ${r.paraTroca} pra troca</p>
+    <p class="sub" id="colecao-valor-fisico">${r.unicas ? "Calculando valor de referência…" : "Nenhuma carta física marcada ainda."}</p>
+    <div class="acoes-conta">
+      <a class="botao-secundario botao-link-grande" href="/fisicas.html">Abrir coleção física</a>
+      <a class="botao-secundario botao-link-grande" href="/trocas.html">Trocas</a>
+    </div>
+  </section>`;
+  if (!r.unicas) return;
+  try {
+    const valor = await buscarValorFisico();
+    const linha = document.getElementById("colecao-valor-fisico");
+    if (!linha) return;
+    const cambio = rotuloCambio(valor.cambio);
+    linha.textContent = `Valor de referência: ${formatarBRL(valor.total_brl)}` +
+      (valor.sem_preco ? ` (${valor.sem_preco} sem preço ainda, fora da conta)` : "") +
+      (cambio ? ` · ${cambio}` : "");
+  } catch (e) {
+    const linha = document.getElementById("colecao-valor-fisico");
+    if (linha) linha.textContent = "Valor de referência indisponível agora.";
+  }
+}
+
 async function iniciar() {
-  await iniciarColecao();
+  await iniciarColecaoFisica();
+  desenharFisicas();
   const conteudo = document.getElementById("conteudo");
   try {
     const dados = await buscarJSON("/api/expansoes");

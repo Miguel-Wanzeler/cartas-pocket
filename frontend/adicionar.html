@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adicionar cartas — Cartas Pocket</title>
+<meta name="description" content="Adiciona cartas à tua coleção pelo telefone: busca rápida por nome ou número em todas as expansões, com marcação em lote.">
+<meta name="theme-color" content="#0b2117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartas Pocket">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
+  <nav class="nav-topo" aria-label="Navegação principal"><a href="/fisicas.html">Físicas</a><a href="/" class="ativo" aria-current="page">Pocket</a><a href="/trocas.html">Trocas</a><a href="/colecao.html">Coleção</a><a href="/perfil.html">Perfil</a><a href="/planos.html">Planos</a></nav>
+</header>
+<main>
+  <h1>Adicionar cartas</h1>
+  <p class="sub">Busca em <strong>todas as expansões</strong> por nome, código (ex.: A1-001) ou número — toca no ＋ e pronto. Dá pra somar 1 de cada resultado visível de uma vez.</p>
+  <div class="ferramentas ferramentas-adicionar">
+    <input type="search" id="busca" placeholder="Nome, A1-001 ou número…" autocomplete="off" enterkeyhint="search" aria-label="Buscar carta em todas as expansões">
+  </div>
+  <section class="painel painel-foto">
+    <h2>📷 Foto da carta ou da tela</h2>
+    <p class="sub" id="foto-texto">Tira ou escolhe uma foto: se o teu navegador tiver leitura de texto embutida, a gente lê o nome/número <strong>no teu aparelho</strong> (a foto não sai daqui) e já busca. Não é reconhecimento perfeito — confere o resultado antes de marcar.</p>
+    <label class="botao-secundario botao-foto" for="foto">Tirar / escolher foto</label>
+    <input type="file" id="foto" accept="image/*" capture="environment" hidden>
+    <p class="sub" id="foto-status" hidden></p>
+    <img id="foto-previa" alt="Prévia da foto escolhida" hidden>
+  </section>
+  <p class="sub" id="contador"></p>
+  <div class="acoes-conta" id="acoes-lote" hidden>
+    <button type="button" class="botao-principal" id="btn-lote">＋1 em cada carta visível</button>
+  </div>
+  <p class="aviso" id="aviso-lote" hidden></p>
+  <div id="conteudo"><p class="sub">Digita pelo menos 2 letras pra buscar.</p></div>
+</main>
+<footer>
+  <p>Cartas Pocket é um fan app gratuito, sem afiliação com a Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company. Pokémon e os nomes das cartas são marcas dos seus respectivos donos. Dados e imagens das cartas: TCGdex (api.tcgdex.net).</p>
+<p><a href="/planos.html">Planos: Grátis e Premium</a></p></footer>
+<script src="/js/comum.js"></script>
+<script src="/js/adicionar.js"></script>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/fisicas.html"><span class="icone" aria-hidden="true">🃏</span>Físicas</a><a href="/" class="ativo"><span class="icone" aria-hidden="true">◆</span>Pocket</a><a href="/trocas.html"><span class="icone" aria-hidden="true">⇄</span>Trocas</a><a href="/colecao.html"><span class="icone" aria-hidden="true">❏</span>Coleção</a><a href="/perfil.html"><span class="icone" aria-hidden="true">●</span>Perfil</a><a href="/planos.html"><span class="icone" aria-hidden="true">★</span>Planos</a></nav>
+</body>
+</html>
