@@ -1,0 +1,113 @@
+"use strict";
+
+function mostrar(id, mensagem) {
+  const el = document.getElementById(id);
+  el.textContent = mensagem;
+  el.hidden = !mensagem;
+}
+
+async function assinar(plano) {
+  mostrar("erro", "");
+  try {
+    const dados = await enviarJSON("/api/premium/assinar", "POST", { plano });
+    if (dados.checkout) location.href = dados.checkout;
+  } catch (erro) {
+    mostrar("erro", erro.message);
+  }
+}
+
+function aplicarTema(tema) {
+  if (tema) {
+    document.documentElement.dataset.tema = tema;
+    localStorage.setItem("cp-tema", tema);
+  } else {
+    delete document.documentElement.dataset.tema;
+    localStorage.removeItem("cp-tema");
+  }
+}
+
+async function carregarEstatisticas() {
+  const alvo = document.getElementById("estatisticas");
+  if (!alvo) return;
+  try {
+    const dados = await buscarJSON("/api/premium/estatisticas");
+    const raridades = Object.entries(dados.por_raridade)
+      .map(([nome, v]) => `<tr><td>${escapar(nome)}</td><td>${v.unicas}</td><td>${v.copias}</td></tr>`)
+      .join("");
+    const faltantes = dados.faltantes_mais_raras
+      .map((c) => `<li>${escapar(c.nome || c.id)} — ${escapar(c.raridade || "")} (${escapar(c.expansao || "")})</li>`)
+      .join("");
+    alvo.innerHTML = `
+      <h2>Estatísticas avançadas</h2>
+      <table><thead><tr><th>Raridade</th><th>Únicas</th><th>Cópias</th></tr></thead>
+      <tbody>${raridades || '<tr><td colspan="3">Coleção vazia por enquanto.</td></tr>'}</tbody></table>
+      <h3>Faltantes mais raras</h3>
+      <ul>${faltantes || "<li>Nada faltando nas expansões que tu colecionas. 💀</li>"}</ul>
+      <p><a class="botao-link" href="/api/premium/exportar.csv">Exportar coleção (CSV)</a></p>
+      <h3>Tema Premium</h3>
+      <p class="sub">Clareira: a mesma floresta, de dia.</p>
+      <div class="acoes-conta">
+        <button type="button" class="botao-secundario" id="tema-clareira">Usar Clareira</button>
+        <button type="button" class="botao-secundario" id="tema-floresta">Voltar pra Floresta</button>
+      </div>`;
+    document.getElementById("tema-clareira")
+      .addEventListener("click", () => aplicarTema("clareira"));
+    document.getElementById("tema-floresta")
+      .addEventListener("click", () => aplicarTema(null));
+  } catch (erro) {
+    alvo.innerHTML = `<p class="sub">${escapar(erro.message)}</p>`;
+  }
+}
+
+async function iniciar() {
+  await iniciarColecao();
+  const conteudo = document.getElementById("conteudo");
+  const params = new URLSearchParams(location.search);
+  if (params.get("pagamento") === "ok") {
+    mostrar("aviso", "Pagamento aprovado no Mercado Pago — o Premium ativa assim que a confirmação chegar (geralmente em segundos). Atualiza a página daqui a pouco.");
+  } else if (params.get("pagamento")) {
+    mostrar("aviso", "Pagamento não concluído. Nada foi liberado nem cobrado por aqui.");
+  }
+  try {
+    const dados = await buscarJSON("/api/planos");
+    const cartoes = dados.planos.map((p) => `
+      <section class="painel plano">
+        <h2>${escapar(p.rotulo)}</h2>
+        <div class="numero-grande">${escapar(p.preco)}<span class="periodo">${escapar(p.periodo)}</span></div>
+        <ul>
+          <li>Estatísticas avançadas por raridade e expansão</li>
+          <li>Faltantes mais raras da tua coleção</li>
+          <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
+          <li>Exportar coleção em CSV</li>
+          <li>Tema extra Clareira</li>
+        </ul>
+        ${dados.premium
+          ? '<p class="sub">Premium ativo na tua conta. 💀</p>'
+          : dados.logado
+            ? `<button type="button" class="botao-principal" data-assinar="${escapar(p.id)}">Assinar</button>`
+            : '<a class="botao-principal botao-link-grande" href="/entrar.html">Entrar para assinar</a>'}
+        ${dados.pagamento_configurado ? "" : '<p class="sub">Pagamento em breve — ainda estamos configurando o Mercado Pago.</p>'}
+      </section>`).join("");
+    conteudo.innerHTML = `
+      <section class="painel plano">
+        <h2>Grátis</h2>
+        <div class="numero-grande">R$ 0</div>
+        <ul>
+          <li>Coleção completa com quantidade por carta</li>
+          <li>Wishlist até ${dados.wishlist_limite_gratis} cartas</li>
+          <li>“Vale abrir esse pacote?”</li>
+          <li>1 conta, coleção na nuvem, login com Google ou e-mail</li>
+        </ul>
+      </section>
+      ${cartoes}
+      ${dados.premium ? '<section class="painel" id="estatisticas"><p class="sub">Carregando estatísticas…</p></section>' : ""}`;
+    conteudo.querySelectorAll("[data-assinar]").forEach((btn) => {
+      btn.addEventListener("click", () => assinar(btn.dataset.assinar));
+    });
+    if (dados.premium) carregarEstatisticas();
+  } catch (erro) {
+    conteudo.innerHTML = `<div class="erro">${escapar(erro.message)}</div>`;
+  }
+}
+
+iniciar();

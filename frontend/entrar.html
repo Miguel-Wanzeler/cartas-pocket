@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar — Cartas Pocket</title>
+<meta name="description" content="Entre ou crie conta para salvar sua coleção do TCG Pocket na nuvem.">
+<meta name="theme-color" content="#0b2117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartas Pocket">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
+  <nav></nav>
+</header>
+<main>
+  <p class="erro" id="erro" hidden></p>
+  <section class="cartao-login formulario-conta">
+    <img class="simbolo" src="/img/logo.svg" alt="Símbolo do Cartas Pocket: carta com folha e losango">
+    <h1>E aí de novo!</h1>
+    <p class="sub">Com conta, tua coleção fica salva na nuvem e aparece em qualquer aparelho. Sem conta, ela fica só neste navegador — e ao entrar, o que já marcaste aqui é levado pra tua conta.</p>
+    <div class="acoes-sociais">
+      <button type="button" id="btn-google" class="botao-social" disabled>
+        <span class="social-g" aria-hidden="true">G</span> Continuar com Google
+      </button>
+      <p class="sub" id="social-aviso">Login com Google em breve — aguardando configuração.</p>
+    </div>
+    <p class="divisor" aria-hidden="true"><span>ou com e-mail</span></p>
+    <label>E-mail
+      <input type="email" id="email" autocomplete="email" required>
+    </label>
+    <label>Senha (mínimo 8 caracteres)
+      <input type="password" id="senha" autocomplete="current-password" required>
+    </label>
+    <div class="acoes-conta">
+      <button type="button" id="btn-entrar" class="botao-principal">Entrar</button>
+      <button type="button" id="btn-cadastrar" class="botao-secundario">Criar conta</button>
+    </div>
+    <p class="sub">Ao criar conta tu aceitas os <a href="/termos.html">termos</a> e a <a href="/privacidade.html">privacidade</a>. Guardamos só e-mail, senha com hash (ou o vínculo da tua conta Google) e tua coleção.</p>
+  </section>
+  <section class="painel formulario-conta" id="excluir" hidden>
+    <h2>Excluir minha conta</h2>
+    <p class="sub">Apaga conta, sessões, vínculos sociais e coleção da nuvem, sem volta. Se tua conta tem senha, confirma com ela.</p>
+    <label>Senha
+      <input type="password" id="senha-excluir" autocomplete="current-password">
+    </label>
+    <div class="acoes-conta">
+      <button type="button" id="btn-excluir" class="botao-perigo">Excluir conta e dados</button>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>Cartas Pocket é um fan app gratuito, sem afiliação com a Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company. Pokémon e os nomes das cartas são marcas dos seus respectivos donos. Dados e imagens das cartas: TCGdex (api.tcgdex.net).</p>
+<p><a href="/planos.html">Planos: Grátis e Premium</a></p></footer>
+<script src="/js/comum.js"></script>
+<script src="/js/entrar.js"></script>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/"><span class="icone" aria-hidden="true">🃏</span>Expansões</a><a href="/colecao.html"><span class="icone" aria-hidden="true">◆</span>Coleção</a><a href="/entrar.html" class="ativo"><span class="icone" aria-hidden="true">●</span>Conta</a></nav>
+</body>
+</html>

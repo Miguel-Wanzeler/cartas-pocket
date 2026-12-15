@@ -1,0 +1,132 @@
+"""Premium + Mercado Pago (estrutura pronta, sem cobrar sem credencial).
+
+Valores de trabalho, editáveis por env:
+  PREMIUM_MENSAL_CENTAVOS=990   (R$ 9,90/mês)
+  PREMIUM_ANUAL_CENTAVOS=7990   (R$ 79,90/ano)
+Pagamento só ativa com MERCADO_PAGO_ACCESS_TOKEN +
+MERCADO_PAGO_WEBHOOK_SECRET + CARTAS_POCKET_BASE_URL (HTTPS).
+Sem isso, "Assinar" responde pagamento em breve — nada é simulado
+e premium nunca é liberado pelo botão.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+
+import httpx
+
+PLANOS = {
+    "mensal": {"dias": 30, "env": "PREMIUM_MENSAL_CENTAVOS", "padrao": 990,
+               "rotulo": "Premium mensal", "periodo": "/mês"},
+    "anual": {"dias": 365, "env": "PREMIUM_ANUAL_CENTAVOS", "padrao": 7990,
+              "rotulo": "Premium anual", "periodo": "/ano"},
+}
+MP_API = "https://api.mercadopago.com"
+
+
+class PagamentoIndisponivel(Exception):
+    pass
+
+
+class WebhookInvalido(Exception):
+    pass
+
+
+def preco_centavos(plano: str) -> int:
+    info = PLANOS[plano]
+    try:
+        return max(100, int(os.environ.get(info["env"], info["padrao"])))
+    except ValueError:
+        return info["padrao"]
+
+
+def planos_publicos() -> list[dict]:
+    return [{
+        "id": plano, "rotulo": info["rotulo"], "periodo": info["periodo"],
+        "preco_centavos": preco_centavos(plano),
+        "preco": f"R$ {preco_centavos(plano) / 100:,.2f}".replace(",", "X")
+                 .replace(".", ",").replace("X", "."),
+        "dias": info["dias"],
+    } for plano, info in PLANOS.items()]
+
+
+def _cfg() -> dict | None:
+    token = os.environ.get("MERCADO_PAGO_ACCESS_TOKEN", "").strip()
+    segredo = os.environ.get("MERCADO_PAGO_WEBHOOK_SECRET", "").strip()
+    base = os.environ.get("CARTAS_POCKET_BASE_URL", "").strip().rstrip("/")
+    if not (token and segredo and base.startswith("https://")):
+        return None
+    return {"token": token, "segredo": segredo, "base": base}
+
+
+def configurado() -> bool:
+    return _cfg() is not None
+
+
+def criar_checkout(usuario_id: int, email: str, plano: str) -> str:
+    """Cria preferência no Mercado Pago e devolve a URL de checkout."""
+    cfg = _cfg()
+    if not cfg or plano not in PLANOS:
+        raise PagamentoIndisponivel
+    info = PLANOS[plano]
+    try:
+        r = httpx.post(
+            f"{MP_API}/checkout/preferences", timeout=15,
+            headers={"Authorization": f"Bearer {cfg['token']}"},
+            json={
+                "items": [{
+                    "title": f"Cartas Pocket {info['rotulo']}",
+                    "quantity": 1,
+                    "unit_price": preco_centavos(plano) / 100,
+                    "currency_id": "BRL",
+                }],
+                "payer": {"email": email},
+                "external_reference": f"{usuario_id}:{plano}",
+                "notification_url": f"{cfg['base']}/api/premium/webhook",
+                "back_urls": {
+                    "success": f"{cfg['base']}/planos.html?pagamento=ok",
+                    "pending": f"{cfg['base']}/planos.html?pagamento=pendente",
+                    "failure": f"{cfg['base']}/planos.html?pagamento=falhou",
+                },
+                "auto_return": "approved",
+            })
+        r.raise_for_status()
+        url = r.json().get("init_point")
+    except (httpx.HTTPError, ValueError) as exc:
+        raise PagamentoIndisponivel from exc
+    if not url:
+        raise PagamentoIndisponivel
+    return url
+
+
+def validar_assinatura_webhook(headers, data_id: str) -> None:
+    """x-signature do Mercado Pago: ts=...,v1=HMAC_SHA256(manifest)."""
+    cfg = _cfg()
+    if not cfg:
+        raise PagamentoIndisponivel
+    assinatura = headers.get("x-signature", "")
+    partes = dict(p.split("=", 1) for p in assinatura.split(",") if "=" in p)
+    ts, v1 = partes.get("ts", ""), partes.get("v1", "")
+    request_id = headers.get("x-request-id", "")
+    if not (ts and v1 and data_id):
+        raise WebhookInvalido
+    manifest = f"id:{data_id};request-id:{request_id};ts:{ts};"
+    esperado = hmac.new(cfg["segredo"].encode(), manifest.encode(),
+                        hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(esperado, v1):
+        raise WebhookInvalido
+
+
+def buscar_pagamento(pagamento_id: str) -> dict:
+    """Consulta o pagamento no Mercado Pago (mockável em teste)."""
+    cfg = _cfg()
+    if not cfg:
+        raise PagamentoIndisponivel
+    try:
+        r = httpx.get(f"{MP_API}/v1/payments/{pagamento_id}", timeout=15,
+                      headers={"Authorization": f"Bearer {cfg['token']}"})
+        r.raise_for_status()
+        return r.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise WebhookInvalido from exc

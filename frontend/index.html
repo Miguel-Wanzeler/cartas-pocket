@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartas Pocket — expansões e minha coleção</title>
+<meta name="description" content="Acompanhe as expansões do TCG Pocket, marque as cartas que você tem e veja se vale abrir o próximo pacote. Fan app gratuito.">
+<meta name="theme-color" content="#0b2117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartas Pocket">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="/"><img src="/img/logo.svg" alt="">Cartas <span>Pocket</span></a>
+  <nav></nav>
+</header>
+<main>
+  <section class="hero">
+    <h1>Tua coleção, no bolso.</h1>
+    <p>Escolhe uma expansão, marca as cartas que tu já tem e vê quanto falta pra completar.</p>
+    <img class="simbolo" src="/img/logo.svg" alt="Símbolo do Cartas Pocket: carta com folha e losango">
+  </section>
+  <section class="instalar" id="instalar" hidden>
+    <img src="/img/logo.svg" alt="">
+    <div><strong>Instala o app</strong>
+    <p id="instalar-texto">Adiciona o Cartas Pocket à tela inicial e abre igual app, em tela cheia.</p>
+    <button type="button" id="btn-instalar" hidden>Instalar agora</button></div>
+  </section>
+  <h1>Expansões</h1>
+  <p class="aviso" id="aviso-cache" hidden></p>
+  <div id="conteudo"><p class="sub">Carregando expansões…</p></div>
+</main>
+<footer>
+  <p>Cartas Pocket é um fan app gratuito, sem afiliação com a Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company. Pokémon e os nomes das cartas são marcas dos seus respectivos donos. Dados e imagens das cartas: TCGdex (api.tcgdex.net).</p>
+<p><a href="/planos.html">Planos: Grátis e Premium</a></p></footer>
+<script src="/js/comum.js"></script>
+<script src="/js/home.js"></script>
+<nav class="barra-app" aria-label="Navegação do app"><a href="/" class="ativo"><span class="icone" aria-hidden="true">🃏</span>Expansões</a><a href="/colecao.html"><span class="icone" aria-hidden="true">◆</span>Coleção</a><a href="/entrar.html"><span class="icone" aria-hidden="true">●</span>Conta</a></nav>
+</body>
+</html>

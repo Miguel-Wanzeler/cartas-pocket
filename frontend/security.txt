@@ -1,0 +1,4 @@
+# Cartas Pocket — fan app gratuito
+# Achou uma falha de segurança? Avisa o responsável pelo projeto
+# pelos canais oficiais do repositório (GitHub) antes de divulgar.
+Preferred-Languages: pt, en
