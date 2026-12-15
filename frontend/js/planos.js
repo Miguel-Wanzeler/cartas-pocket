@@ -16,13 +16,54 @@ async function assinar(plano) {
   }
 }
 
-function aplicarTema(tema) {
-  if (tema) {
-    document.documentElement.dataset.tema = tema;
-    localStorage.setItem("cp-tema", tema);
-  } else {
-    delete document.documentElement.dataset.tema;
-    localStorage.removeItem("cp-tema");
+/* Catálogo de temas: só Premium troca de tema de verdade (escolha
+   salva na conta, vale em todo dispositivo). Grátis pré-visualiza
+   com aviso; a pré-visualização não salva como escolha. */
+async function aplicarTema(tema) {
+  try {
+    await enviarJSON("/api/tema", "PUT", { tema });
+    try { sessionStorage.removeItem("cp-tema-preview"); } catch (e) {}
+    if (tema && tema !== "floresta") {
+      document.documentElement.dataset.tema = tema;
+      localStorage.setItem("cp-tema", tema);
+    } else {
+      delete document.documentElement.dataset.tema;
+      localStorage.removeItem("cp-tema");
+    }
+    mostrar("aviso", "Tema salvo na tua conta. 💀");
+    carregarTemas();
+  } catch (erro) {
+    mostrar("erro", erro.message);
+  }
+}
+
+async function carregarTemas() {
+  const alvo = document.getElementById("temas");
+  if (!alvo) return;
+  try {
+    const dados = await buscarJSON("/api/temas");
+    const cartoes = dados.temas.map((t) => {
+      const ativo = dados.tema_ativo === t.id;
+      const acao = dados.premium
+        ? `<button type="button" class="botao-secundario" data-tema-escolher="${escapar(t.id)}" ${ativo ? "disabled" : ""}>${ativo ? "Tema atual" : "Usar " + escapar(t.nome)}</button>`
+        : (t.premium
+          ? `<a class="botao-secundario botao-link-grande" href="/planos.html?tema=${escapar(t.id)}">Pré-visualizar</a>`
+          : '<span class="sub">Tema padrão</span>');
+      return `<div class="tema-cartao">
+        <strong>${escapar(t.nome)}${t.premium ? " · Premium" : ""}</strong>
+        <p class="sub">${escapar(t.descricao)}</p>${acao}</div>`;
+    }).join("");
+    alvo.innerHTML = `<h2>Temas</h2>
+      <p class="sub">${dados.premium
+        ? "Escolhe teu tema: fica salvo na conta e vale em todas as páginas e dispositivos. Novos temas entram no catálogo com o tempo."
+        : "No grátis o tema é a Floresta de vidro. Premium troca de tema quando quiser, com a escolha salva na conta — e novos temas entram no catálogo com o tempo. Pré-visualiza aí:"}</p>
+      <div class="temas-grade">${cartoes}</div>
+      <p class="sub">E no <a href="/perfil.html">Perfil</a>, Premium escolhe o Pokémon favorito de fundo.</p>`;
+    alvo.querySelectorAll("[data-tema-escolher]").forEach((btn) => {
+      btn.addEventListener("click", () => aplicarTema(btn.dataset.temaEscolher));
+    });
+  } catch (erro) {
+    alvo.innerHTML = `<p class="sub">${escapar(erro.message)}</p>`;
   }
 }
 
@@ -44,22 +85,7 @@ async function carregarEstatisticas() {
       <h3>Faltantes mais raras</h3>
       <ul>${faltantes || "<li>Nada faltando nas expansões que tu colecionas. 💀</li>"}</ul>
       <p><a class="botao-link" href="/api/premium/exportar.csv">Exportar coleção (CSV)</a></p>
-      <h3>Temas Premium</h3>
-      <p class="sub">Clareira: a floresta de dia. Energia: marinho com amarelo elétrico e Pokémon de fundo. Pokébola: vermelho, branco e preto, com Pokémon de fundo. E no <a href="/perfil.html">Perfil</a> tu escolhe teu Pokémon favorito de fundo.</p>
-      <div class="acoes-conta">
-        <button type="button" class="botao-secundario" id="tema-clareira">Usar Clareira</button>
-        <button type="button" class="botao-secundario" id="tema-energia">Usar Energia</button>
-        <button type="button" class="botao-secundario" id="tema-pokebola">Usar Pokébola</button>
-        <button type="button" class="botao-secundario" id="tema-floresta">Voltar pra Floresta</button>
-      </div>`;
-    document.getElementById("tema-clareira")
-      .addEventListener("click", () => aplicarTema("clareira"));
-    document.getElementById("tema-energia")
-      .addEventListener("click", () => aplicarTema("energia"));
-    document.getElementById("tema-pokebola")
-      .addEventListener("click", () => aplicarTema("pokebola"));
-    document.getElementById("tema-floresta")
-      .addEventListener("click", () => aplicarTema(null));
+`;
   } catch (erro) {
     alvo.innerHTML = `<p class="sub">${escapar(erro.message)}</p>`;
   }
@@ -90,7 +116,7 @@ async function iniciar() {
           <li>Fichários compartilháveis ilimitados (grátis: 1)</li>
           <li>Selo Premium no perfil de trocas</li>
           <li>Wishlist ilimitada (grátis: até ${dados.wishlist_limite_gratis})</li>
-          <li>Temas extras Clareira e Pokébola + Pokémon favorito de fundo e no perfil</li>
+          <li>Catálogo de temas Premium (Clareira, Energia, Pokébola e os próximos): troca quando quiser, escolha salva na conta + Pokémon favorito de fundo e no perfil</li>
         </ul>
         ${dados.premium
           ? '<p class="sub">Premium ativo na tua conta. 💀</p>'
@@ -117,6 +143,7 @@ async function iniciar() {
           <li>Adicionar rápido pelo telefone, em lote</li>
           <li>1 conta, coleção na nuvem, login com Google ou e-mail</li>
           <li>Exportar tua coleção em CSV</li>
+          <li>Tema Floresta de vidro (temas extras são Premium, com pré-visualização)</li>
         </ul>
       </section>
       ${cartoes}
@@ -124,6 +151,7 @@ async function iniciar() {
     conteudo.querySelectorAll("[data-assinar]").forEach((btn) => {
       btn.addEventListener("click", () => assinar(btn.dataset.assinar));
     });
+    carregarTemas();
     if (dados.premium) carregarEstatisticas();
   } catch (erro) {
     conteudo.innerHTML = `<div class="erro">${escapar(erro.message)}</div>`;

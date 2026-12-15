@@ -48,9 +48,9 @@ def test_tema_pokebola_no_css_e_planos():
     assert 'data-tema="pokebola"' in css
     assert "assets.tcgdex.net" in css  # Pokémon de fundo
     planos = open("frontend/js/planos.js").read()
-    assert "tema-pokebola" in planos
+    assert "carregarTemas" in planos
     comum = open("frontend/js/comum.js").read()
-    assert '"tema"' in comum and "desenharFavorito" in comum
+    assert "desenharFavorito" in comum
 
 def test_tema_energia_no_css_e_planos():
     # Energia morava só numa branch: ?tema=energia caía no verde padrão
@@ -58,6 +58,55 @@ def test_tema_energia_no_css_e_planos():
     assert 'data-tema="energia"' in css
     assert css.count("assets.tcgdex.net") >= 6  # artes nos dois temas
     planos = open("frontend/js/planos.js").read()
-    assert "tema-energia" in planos
+    assert "data-tema-escolher" in planos
     # header Pokébola legível: nada de "Pocket" preto sobre vermelho
     assert 'header .logo span{color:#17181c}' not in css
+
+def test_tema_persiste_na_navegacao():
+    # Bug: ?tema=pokebola pintava só aquela página; navegar voltava ao verde
+    tema = open("frontend/js/tema.js").read()
+    assert 'sessionStorage.setItem("cp-tema-preview", pedido)' in tema  # preview persiste na sessão
+    assert 'localStorage.getItem("cp-tema")' in tema          # páginas seguintes leem
+    assert '"pokebola"' in tema and '"energia"' in tema and '"clareira"' in tema
+    import glob
+    for pagina in glob.glob("frontend/*.html"):
+        html = open(pagina).read()
+        assert "/js/tema.js" in html, pagina
+        # no head, antes do CSS: sem flash verde
+        assert html.index("/js/tema.js") < html.index("/css/style.css"), pagina
+    planos = open("frontend/js/planos.js").read()
+    assert 'localStorage.setItem("cp-tema", tema)' in planos  # botão salva igual
+    sw = open("frontend/sw.js").read()
+    assert "/js/tema.js" in sw
+
+
+def test_tema_so_premium_troca_e_salva_na_conta(cliente):
+    gratis = _cliente(cliente, "tema-gratis@teste.dev")
+    r = gratis.put("/api/tema", json={"tema": "pokebola"}, headers=H)
+    assert r.status_code == 403
+    assert gratis.get("/api/eu").json()["tema_ativo"] == "floresta"
+    # voltar ao padrão grátis pode
+    assert gratis.put("/api/tema", json={"tema": "floresta"},
+                      headers=H).status_code == 200
+
+def test_tema_premium_salva_e_aparece_no_eu(cliente):
+    c = _cliente(cliente, "tema-premium@teste.dev", premium=True)
+    r = c.put("/api/tema", json={"tema": "energia"}, headers=H)
+    assert r.status_code == 200, r.text
+    eu = c.get("/api/eu").json()
+    assert eu["tema"] == "energia" and eu["tema_ativo"] == "energia"
+    temas = c.get("/api/temas").json()
+    assert [t["id"] for t in temas["temas"]] == \
+        ["floresta", "clareira", "energia", "pokebola"]
+    assert c.put("/api/tema", json={"tema": "inventado"},
+                 headers=H).status_code == 422
+
+def test_tema_vencido_volta_ao_padrao_mas_guarda_escolha(cliente):
+    c = _cliente(cliente, "tema-vencido@teste.dev", premium=True)
+    assert c.put("/api/tema", json={"tema": "pokebola"},
+                 headers=H).status_code == 200
+    conn = contas.conectar()
+    conn.execute("UPDATE usuarios SET premium_ate = 1 WHERE email = ?",
+                 ("tema-vencido@teste.dev",)); conn.commit(); conn.close()
+    eu = c.get("/api/eu").json()
+    assert eu["tema"] == "pokebola" and eu["tema_ativo"] == "floresta"

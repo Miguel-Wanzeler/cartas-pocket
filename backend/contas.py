@@ -31,6 +31,22 @@ SESSAO_DIAS = 30
 SESSAO_OCIOSA_DIAS = 14  # sem uso por 14 dias, a sessão morre antes
 MAX_SESSOES = 10  # teto de dispositivos logados por conta
 
+# Catálogo de temas: pra adicionar tema novo, entra uma linha aqui +
+# bloco html[data-tema="<id>"] no CSS + id em frontend/js/tema.js.
+# Floresta é o padrão grátis; os demais são Premium (só Premium troca,
+# escolha salva na conta; grátis pré-visualiza com aviso).
+TEMAS = [
+    {"id": "floresta", "nome": "Floresta de vidro", "premium": False,
+     "descricao": "O padrão: verde-floresta escuro com vidro translúcido."},
+    {"id": "clareira", "nome": "Clareira", "premium": True,
+     "descricao": "A floresta de dia, clara e leve."},
+    {"id": "energia", "nome": "Energia", "premium": True,
+     "descricao": "Marinho com amarelo elétrico e Pokémon de fundo."},
+    {"id": "pokebola", "nome": "Pokébola", "premium": True,
+     "descricao": "Vermelho, branco e preto, com Pokémon de fundo."},
+]
+TEMAS_IDS = {t["id"] for t in TEMAS}
+
 
 def caminho_db() -> Path:
     env = os.environ.get("CARTAS_POCKET_DB")
@@ -129,7 +145,7 @@ def _preparar(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE usuarios ADD COLUMN "
                      "email_verificado_em INTEGER")
     # Pokémon favorito (Premium): nome + imagem da carta escolhida.
-    for coluna in ("favorito_nome", "favorito_imagem"):
+    for coluna in ("favorito_nome", "favorito_imagem", "tema"):
         if not any(c["name"] == coluna for c in colunas):
             conn.execute(f"ALTER TABLE usuarios ADD COLUMN {coluna} TEXT")
     # Sessões por dispositivo (criação/último uso/agente truncado).
@@ -228,7 +244,7 @@ def usuario_da_sessao(token: str | None) -> dict | None:
         row = conn.execute(
             "SELECT u.id, u.email, u.senha_hash IS NOT NULL AS tem_senha, "
             "u.premium_ate, u.email_verificado_em, u.favorito_nome, " 
-            "u.favorito_imagem, s.ultimo_uso_em "
+            "u.favorito_imagem, u.tema, s.ultimo_uso_em "
             "FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id "
             "WHERE s.token_hash = ? AND s.expira_em > ?",
             (token_hash, agora),
@@ -544,6 +560,16 @@ def definir_favorito(usuario_id: int, nome: str | None,
         conn.execute(
             "UPDATE usuarios SET favorito_nome = ?, favorito_imagem = ? "
             "WHERE id = ?", (nome, imagem, usuario_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def definir_tema(usuario_id: int, tema: str | None) -> None:
+    conn = conectar()
+    try:
+        conn.execute("UPDATE usuarios SET tema = ? WHERE id = ?",
+                     (tema, usuario_id))
         conn.commit()
     finally:
         conn.close()

@@ -509,3 +509,15 @@ html[data-tema="energia"] .formulario-conta input{background:rgba(10,26,58,.6)}
   html[data-tema="energia"] header,html[data-tema="energia"] .ferramentas{background:rgba(10,26,58,.8)}
   html[data-tema="energia"] .nav-topo a.ativo{background:linear-gradient(120deg,var(--claro1),var(--claro2));color:var(--tinta)}
 }
+
+/* Aviso de pré-visualização de tema Premium */
+.aviso-tema-preview{position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;max-width:min(94vw,560px);
+  display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;justify-content:center;
+  background:rgba(10,14,12,.92);color:#fff;border:1px solid var(--borda-forte,#fff3);
+  border-radius:999px;padding:.55rem 1rem;font-size:.9rem;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.aviso-tema-preview a{color:var(--claro1,#b7f0c9);font-weight:800}
+.aviso-tema-preview button{background:none;border:1px solid #fff6;color:#fff;
+  border-radius:999px;padding:.25rem .7rem;cursor:pointer;font:inherit;font-size:.85rem}
+.temas-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
+.tema-cartao{border:1px solid var(--borda);border-radius:18px;padding:14px;background:var(--vidro)}

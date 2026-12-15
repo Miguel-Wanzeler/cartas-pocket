@@ -467,6 +467,12 @@ def eu(request: Request):
             "email_verificado": bool(usuario and
                                      usuario.get("email_verificado")),
             "tem_2fa": bool(usuario and protecao.tem_2fa(usuario["id"])),
+            "tema": (usuario.get("tema") if usuario else None),
+            # Tema ativo: salvo só vale com Premium; vencido volta ao
+            # padrão mas a escolha fica guardada pra renovação.
+            "tema_ativo": ((usuario.get("tema") or "floresta")
+                           if usuario and usuario["premium"]
+                           else "floresta"),
             "favorito": ({"nome": usuario.get("favorito_nome"),
                           "imagem": usuario.get("favorito_imagem")}
                          if usuario and usuario.get("favorito_nome")
@@ -489,6 +495,37 @@ def definir_favorito(request: Request, dados: FavoritoPedido):
                             detail="Escolhe um Pokémon da busca.")
     contas.definir_favorito(usuario["id"], nome, imagem)
     return {"ok": True, "favorito": {"nome": nome, "imagem": imagem}}
+
+
+@app.get("/api/temas")
+def temas(request: Request):
+    usuario = contas.usuario_da_sessao(request.cookies.get(COOKIE_SESSAO))
+    return {"temas": contas.TEMAS,
+            "premium": bool(usuario and usuario["premium"]),
+            "tema": (usuario.get("tema") if usuario else None),
+            "tema_ativo": ((usuario.get("tema") or "floresta")
+                           if usuario and usuario["premium"]
+                           else "floresta")}
+
+
+class TemaPedido(BaseModel):
+    tema: str = Field(max_length=40)
+
+
+@app.put("/api/tema")
+def definir_tema(request: Request, dados: TemaPedido):
+    """Trocar de tema é Premium; escolha salva na conta. Voltar ao
+    padrão (Floresta) qualquer conta logada pode."""
+    usuario = _usuario(request)
+    tema = dados.tema.strip().lower()
+    if tema not in contas.TEMAS_IDS:
+        raise HTTPException(status_code=422, detail="Tema desconhecido.")
+    if tema != "floresta" and not usuario["premium"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Temas extras são Premium. Vê os planos em /planos.html")
+    contas.definir_tema(usuario["id"], None if tema == "floresta" else tema)
+    return {"ok": True, "tema": tema, "tema_ativo": tema}
 
 
 @app.post("/api/excluir-conta")
