@@ -1,8 +1,10 @@
 """Gera os ícones PNG do PWA na subida do servidor (só stdlib).
 
 Os PNGs não vão para o GitHub (push de snapshot é só texto); em produção
-eles nascem aqui: fundo verde-floresta, carta clara inclinada, folha e
-losango de raridade — identidade "Floresta de vidro", sem mascote.
+eles nascem aqui: fundo vermelho/preto do tema oficial Pokébola,
+carta branca inclinada, folha e losango de raridade, sem mascote.
+O ícone dentro do app troca de cor com o tema (logo-<tema>.svg);
+o da tela inicial é o oficial.
 """
 from __future__ import annotations
 
@@ -36,11 +38,11 @@ def _mistura(a: tuple, b: tuple, t: float) -> tuple:
 
 
 def _desenhar(tamanho: int) -> bytes:
-    mata = (7, 22, 15)        # #07160F
-    floresta = (18, 46, 32)   # #122E20
-    clareira = (220, 232, 198)  # #DCE8C6
-    broto = (169, 190, 142)   # #A9BE8E
-    folha = (79, 138, 90)
+    mata = (20, 21, 25)       # #141519 preto do tema oficial
+    floresta = (193, 39, 29)  # #C1271D vermelho oficial
+    clareira = (255, 255, 255)  # carta branca
+    broto = (255, 179, 171)   # #FFB3AB
+    folha = (227, 53, 44)     # #E3352C
     linhas = []
     for y in range(tamanho):
         linha = bytearray()
@@ -74,5 +76,4 @@ def gerar_icones(pasta: Path) -> None:
     pasta.mkdir(parents=True, exist_ok=True)
     for nome, tamanho in TAMANHOS.items():
         destino = pasta / nome
-        if not destino.exists():
-            destino.write_bytes(_desenhar(tamanho))
+        destino.write_bytes(_desenhar(tamanho))

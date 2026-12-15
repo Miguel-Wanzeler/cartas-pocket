@@ -23,7 +23,7 @@ async function aplicarTema(tema) {
   try {
     await enviarJSON("/api/tema", "PUT", { tema });
     try { sessionStorage.removeItem("cp-tema-preview"); } catch (e) {}
-    document.documentElement.dataset.tema = tema;
+    aplicarTemaVisual(tema);
     if (tema && tema !== "pokebola") {
       localStorage.setItem("cp-tema", tema);
     } else {

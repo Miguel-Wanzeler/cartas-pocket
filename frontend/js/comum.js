@@ -9,10 +9,10 @@ function sincronizarTema(eu) {
     const preview = sessionStorage.getItem("cp-tema-preview");
     if (eu && eu.premium && eu.tema && eu.tema !== "pokebola") {
       localStorage.setItem("cp-tema", eu.tema);
-      if (!preview) document.documentElement.dataset.tema = eu.tema;
+      if (!preview) aplicarTemaVisual(eu.tema);
     } else {
       localStorage.removeItem("cp-tema");
-      if (!preview) document.documentElement.dataset.tema = "pokebola";
+      if (!preview) aplicarTemaVisual("pokebola");
     }
     if (preview) mostrarAvisoPreview(preview, !!(eu && eu.premium));
   } catch (e) {}

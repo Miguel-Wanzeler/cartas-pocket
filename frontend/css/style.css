@@ -482,9 +482,12 @@ html[data-tema="energia"] body{
 html[data-tema="energia"] body::before{
   opacity:.48;filter:none;z-index:0;
   background:
-    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/250px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 46%/270px no-repeat,
-    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/230px no-repeat;
+    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/230px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 42%/250px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/210px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/10/high.webp") left -60px top 8%/190px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/63/high.webp") right -50px top 48%/180px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base3/5/high.webp") left -50px bottom -60px/200px no-repeat;
 }
 html[data-tema="energia"] body::after{background:radial-gradient(120% 90% at 50% 42%,transparent 62%,rgba(2,6,24,.35) 100%)}
 html[data-tema="energia"] header .logo{color:#fffdf4}
@@ -533,3 +536,29 @@ html[data-tema="energia"] .formulario-conta input{background:rgba(10,26,58,.6)}
   border-radius:999px;padding:.25rem .7rem;cursor:pointer;font:inherit;font-size:.85rem}
 .temas-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
 .tema-cartao{border:1px solid var(--borda);border-radius:18px;padding:14px;background:var(--vidro)}
+
+/* Floresta/Clareira: cartas de vários Pokémon de fundo também,
+   mais discretas pra manter a calma do tema. */
+html[data-tema="floresta"] body::before{
+  opacity:.34;filter:none;z-index:0;
+  background:
+    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/230px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 42%/250px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/210px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/10/high.webp") left -60px top 8%/190px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/63/high.webp") right -50px top 48%/180px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base3/5/high.webp") left -50px bottom -60px/200px no-repeat;
+}
+html[data-tema="clareira"] body::before{
+  opacity:.30;filter:none;z-index:0;
+  background:
+    url("https://assets.tcgdex.net/en/base/basep/1/high.webp") right -70px top 64px/230px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/4/high.webp") left -80px top 42%/250px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/44/high.webp") right -60px bottom -70px/210px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/10/high.webp") left -60px top 8%/190px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base1/63/high.webp") right -50px top 48%/180px no-repeat,
+    url("https://assets.tcgdex.net/en/base/base3/5/high.webp") left -50px bottom -60px/200px no-repeat;
+}
+html[data-tema="floresta"] header .logo img{background:rgba(220,232,198,.14)}
+html[data-tema="clareira"] header .logo img{background:rgba(255,255,250,.65)}
+html[data-tema="energia"] header .logo img{background:#0a1a3a;border-color:rgba(255,210,63,.55)}
