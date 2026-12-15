@@ -62,7 +62,7 @@ def test_expansoes_e_cache(tmp_path):
     assert expansoes[0]["total_cartas"] == 286
     # Segunda leitura vem do cache: nenhuma chamada nova à TCGdex.
     cliente.expansoes()
-    assert len(chamadas) == 1
+    assert len(chamadas) == 2  # pt-br + en (total real)
 
 
 def test_expansao_junta_raridade_e_pacote(tmp_path):
@@ -98,7 +98,7 @@ def test_sem_cache_e_sem_api_levanta(tmp_path):
 
 
 def test_cache_corrompido_e_ignorado(tmp_path):
-    (tmp_path / "series-tcgp.json").write_text("{quebrado", encoding="utf-8")
+    (tmp_path / "series-tcgp-v2.json").write_text("{quebrado", encoding="utf-8")
     cliente = ClienteTCGdex(dir_cache=tmp_path, transporte=transporte_ok([]))
     expansoes, stale = cliente.expansoes()
     assert not stale and len(expansoes) == 2
@@ -173,3 +173,35 @@ def test_pwa_manifest_service_worker_e_icones():
     assert 'rel="manifest"' in home.text
     assert "apple-mobile-web-app-capable" in home.text
     assert "barra-app" in home.text
+
+
+def test_expansao_nova_cai_para_ingles_e_nao_cacheia_vazio(tmp_path):
+    """pt-br com 0 cartas (A4a/B1a/B2) ou parcial sem imagem (B2a):
+    a lista completa vem do inglês, com imagem."""
+    def handler(request):
+        caminho = request.url.path
+        if caminho.endswith("/pt-br/sets/B2"):
+            return httpx.Response(200, json={
+                "id": "B2", "name": "Desfile Onírico",
+                "cardCount": {"official": 155, "total": 155}, "cards": []})
+        if caminho.endswith("/en/sets/B2"):
+            return httpx.Response(200, json={
+                "id": "B2", "name": "Fantastical Parade",
+                "cardCount": {"official": 155, "total": 2},
+                "cards": [
+                    {"id": "B2-001", "localId": "001", "name": "Ledyba",
+                     "image": "https://assets.tcgdex.net/en/tcgp/B2/001"},
+                    {"id": "B2-002", "localId": "002", "name": "Ledian"}]})
+        if caminho.endswith("/graphql"):
+            return httpx.Response(200, json={"data": {"cards": []}})
+        return httpx.Response(404, json={})
+    cliente = ClienteTCGdex(dir_cache=tmp_path,
+                            transporte=httpx.MockTransport(handler))
+    expansao, _ = cliente.expansao("B2")
+    assert expansao["nome"] == "Desfile Onírico"  # nome da expansão em pt
+    assert [c["nome"] for c in expansao["cartas"]] == ["Ledyba", "Ledian"]
+    assert expansao["cartas"][0]["imagem"].endswith("/high.webp")
+    # Sem imagem na fonte: URL padrão montada + aviso honesto.
+    assert expansao["cartas"][1]["imagem"].startswith(
+        "https://assets.tcgdex.net/en/tcgp/B2/002")
+    assert expansao["sem_imagem"] == 1 and expansao["aviso_dados"]

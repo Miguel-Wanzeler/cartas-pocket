@@ -82,7 +82,7 @@ function desenharCartas() {
       const item = itemDaCarta(colecao, c.id);
       const tenho = item.qtd > 0;
       const imagem = c.imagem_pequena
-        ? `<img loading="lazy" src="${escapar(c.imagem_pequena)}" alt="Carta ${escapar(c.nome)}">`
+        ? `<img loading="lazy" src="${escapar(c.imagem_pequena)}" alt="Carta ${escapar(c.nome)}" onerror="this.outerHTML='<div class=\'detalhe\' style=\'padding:2rem 0\'>imagem ainda não publicada</div>'">`
         : '<div class="detalhe" style="padding:2rem 0">sem imagem</div>';
       return `<article class="carta ${tenho ? "tenho" : "nao-tenho"}" data-id="${escapar(c.id)}">
         ${imagem}
@@ -123,6 +123,15 @@ async function iniciar() {
   try {
     expansao = await buscarJSON("/api/expansoes/" + encodeURIComponent(setId));
     avisoCacheVencido(document.getElementById("aviso-cache"), expansao.cache_vencido);
+    if (expansao.aviso_dados) {
+      const aviso = document.getElementById("aviso-cache");
+      aviso.textContent = expansao.aviso_dados;
+      aviso.hidden = false;
+    }
+    if (!expansao.cartas.length) {
+      conteudo.innerHTML = '<div class="erro">A fonte de dados ainda não publicou as cartas desta expansão. Volta daqui a pouco.</div>';
+      return;
+    }
     document.title = `${expansao.nome} — Cartas Pocket`;
     document.getElementById("titulo").textContent = expansao.nome;
     const pacotes = expansao.pacotes && expansao.pacotes.length
