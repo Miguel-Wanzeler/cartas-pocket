@@ -204,9 +204,10 @@ class ClienteTCGdex:
         cartas = []
         for c in bruto.get("cards", []):
             detalhe = por_id.get(c.get("id"), {})
-            imagem = c.get("image") or (
-                f"https://assets.tcgdex.net/en/tcgp/{set_id}/{c.get('localId')}"
-                if c.get("localId") else None)
+            # Sem imagem na fonte = sem URL. Não inventar caminho
+            # (ex.: B2a gerava 131 URLs 404); placeholder honesto na tela
+            # até a TCGdex publicar (cache curto acima pega quando sair).
+            imagem = c.get("image")
             cartas.append({
                 "id": c.get("id"),
                 "numero": c.get("localId"),

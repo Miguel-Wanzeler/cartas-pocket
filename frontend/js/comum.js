@@ -408,7 +408,17 @@ document.addEventListener("error", (evento) => {
     delete img.dataset.fallback;
     return;
   }
-  if (img.closest(".carta, .bolso, .expansao")) {
+  // Arte em português que a fonte não publicou (404 em /pt/ ou
+  // /pt-br/): tenta a mesma carta em inglês antes do placeholder.
+  if (!img.dataset.tentouEn
+      && /^https:\/\/assets\.tcgdex\.net\/pt(-br)?\//.test(img.src)) {
+    img.dataset.tentouEn = "1";
+    img.src = img.src.replace(
+      /^https:\/\/assets\.tcgdex\.net\/pt(-br)?\//,
+      "https://assets.tcgdex.net/en/");
+    return;
+  }
+  if (img.closest(".carta, .bolso, .expansao, .favorito-perfil, .resultados-favorito")) {
     const aviso = document.createElement("div");
     aviso.className = "detalhe sem-imagem";
     aviso.textContent = img.alt ? img.alt.replace(/^Carta /, "") : "imagem ainda não publicada";
