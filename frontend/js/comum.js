@@ -9,10 +9,10 @@ function sincronizarTema(eu) {
     const preview = sessionStorage.getItem("cp-tema-preview");
     if (eu && eu.premium && eu.tema && eu.tema !== "pokebola") {
       localStorage.setItem("cp-tema", eu.tema);
-      if (!preview) document.documentElement.dataset.tema = eu.tema;
+      if (!preview) aplicarTemaVisual(eu.tema);
     } else {
       localStorage.removeItem("cp-tema");
-      if (!preview) document.documentElement.dataset.tema = "pokebola";
+      if (!preview) aplicarTemaVisual("pokebola");
     }
     if (preview) mostrarAvisoPreview(preview, !!(eu && eu.premium));
   } catch (e) {}
@@ -44,17 +44,45 @@ function mostrarAvisoPreview(tema, premium) {
   document.body.appendChild(caixa);
 }
 
-/* Pokémon favorito (Premium): marca d'água de fundo em qualquer tema.
+/* Pokémon favorito (Premium): o fundo vira SÓ cartas dele — busca
+   várias cartas daquele Pokémon no catálogo físico (ex.: Gengar ->
+   só cartas do Gengar nas bordas) e esconde o fundo variado do tema.
    Cache local pra aparecer já na abertura; /api/eu confirma depois. */
-function desenharFavorito(favorito) {
+function _pintarCartasFavorito(imagens) {
   document.querySelectorAll(".favorito-fundo").forEach((e) => e.remove());
-  if (!favorito || !favorito.imagem) return;
-  const img = document.createElement("img");
-  img.className = "favorito-fundo";
-  img.src = favorito.imagem;
-  img.alt = "";
-  img.setAttribute("aria-hidden", "true");
-  document.body.appendChild(img);
+  document.body.classList.toggle("favorito-ativo", imagens.length > 0);
+  imagens.slice(0, 6).forEach((src, i) => {
+    const img = document.createElement("img");
+    img.className = "favorito-fundo pos-" + i;
+    img.src = src;
+    img.alt = "";
+    img.setAttribute("aria-hidden", "true");
+    document.body.appendChild(img);
+  });
+}
+async function desenharFavorito(favorito) {
+  if (!favorito || !favorito.nome) { _pintarCartasFavorito([]); return; }
+  let cache = null;
+  try { cache = JSON.parse(localStorage.getItem("cp-favorito-cartas") || "null"); } catch {}
+  if (cache && cache.nome === favorito.nome && cache.imagens?.length) {
+    _pintarCartasFavorito(cache.imagens);
+    return;
+  }
+  _pintarCartasFavorito(favorito.imagem ? [favorito.imagem] : []);
+  try {
+    const dados = await buscarJSON("/api/fisicas/buscar?q=" +
+      encodeURIComponent(favorito.nome) + "&limite=60");
+    const alvo = favorito.nome.toLowerCase();
+    const imagens = [...new Set((dados.resultados || [])
+      .filter((c) => c.imagem &&
+        (c.nome || "").toLowerCase().startsWith(alvo))
+      .map((c) => c.imagem))].slice(0, 6);
+    if (imagens.length) {
+      localStorage.setItem("cp-favorito-cartas",
+        JSON.stringify({ nome: favorito.nome, imagens }));
+      _pintarCartasFavorito(imagens);
+    }
+  } catch (e) { /* fica a carta escolhida */ }
 }
 try { desenharFavorito(JSON.parse(localStorage.getItem("cp-favorito") || "null")); } catch {}
 /* Cartas Pocket — utilidades compartilhadas.
@@ -155,6 +183,7 @@ async function iniciarColecao() {
       desenharFavorito(eu.favorito);
     } else {
       localStorage.removeItem("cp-favorito");
+      localStorage.removeItem("cp-favorito-cartas");
       desenharFavorito(null);
     }
     if (eu.logado) {

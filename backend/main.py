@@ -470,9 +470,9 @@ def eu(request: Request):
             "tema": (usuario.get("tema") if usuario else None),
             # Tema ativo: salvo só vale com Premium; vencido volta ao
             # padrão mas a escolha fica guardada pra renovação.
-            "tema_ativo": ((usuario.get("tema") or "floresta")
+            "tema_ativo": ((usuario.get("tema") or contas.TEMA_PADRAO)
                            if usuario and usuario["premium"]
-                           else "floresta"),
+                           else contas.TEMA_PADRAO),
             "favorito": ({"nome": usuario.get("favorito_nome"),
                           "imagem": usuario.get("favorito_imagem")}
                          if usuario and usuario.get("favorito_nome")
@@ -503,9 +503,9 @@ def temas(request: Request):
     return {"temas": contas.TEMAS,
             "premium": bool(usuario and usuario["premium"]),
             "tema": (usuario.get("tema") if usuario else None),
-            "tema_ativo": ((usuario.get("tema") or "floresta")
+            "tema_ativo": ((usuario.get("tema") or contas.TEMA_PADRAO)
                            if usuario and usuario["premium"]
-                           else "floresta")}
+                           else contas.TEMA_PADRAO)}
 
 
 class TemaPedido(BaseModel):
@@ -515,16 +515,16 @@ class TemaPedido(BaseModel):
 @app.put("/api/tema")
 def definir_tema(request: Request, dados: TemaPedido):
     """Trocar de tema é Premium; escolha salva na conta. Voltar ao
-    padrão (Floresta) qualquer conta logada pode."""
+    padrão oficial (Pokébola) qualquer conta logada pode."""
     usuario = _usuario(request)
     tema = dados.tema.strip().lower()
     if tema not in contas.TEMAS_IDS:
         raise HTTPException(status_code=422, detail="Tema desconhecido.")
-    if tema != "floresta" and not usuario["premium"]:
+    if tema != contas.TEMA_PADRAO and not usuario["premium"]:
         raise HTTPException(
             status_code=403,
             detail="Temas extras são Premium. Vê os planos em /planos.html")
-    contas.definir_tema(usuario["id"], None if tema == "floresta" else tema)
+    contas.definir_tema(usuario["id"], None if tema == contas.TEMA_PADRAO else tema)
     return {"ok": True, "tema": tema, "tema_ativo": tema}
 
 

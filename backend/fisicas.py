@@ -326,8 +326,6 @@ class ClienteFisicas(ClienteTCGdex):
                 "expansao_id": set_id or None,
                 "expansao": nome_expansao.get(set_id) or set_id or None,
             })
-        # Com imagem primeiro: promo sem arte na fonte não abre a busca.
-        resultados.sort(key=lambda c: (not c["imagem"],))
         truncado = len(resultados) > limite
         return resultados[:limite], truncado, stale
 

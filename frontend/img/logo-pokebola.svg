@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Símbolo do Cartas Pocket: carta com folha e losango">
+  <!-- Símbolo original do Cartas Pocket: carta + folha + losango de raridade, sem mascote -->
+  <defs>
+    <linearGradient id="carta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffb3ab"/>
+    </linearGradient>
+    <linearGradient id="folha" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#17181c"/><stop offset="1" stop-color="#e3352c"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-13 78 104)">
+    <rect x="38" y="42" width="80" height="124" rx="16" fill="#17181c" stroke="#ffb3ab" stroke-width="4"/>
+  </g>
+  <g transform="rotate(9 118 100)">
+    <rect x="78" y="34" width="84" height="132" rx="17" fill="url(#carta)" stroke="#17181c" stroke-width="4"/>
+    <rect x="90" y="47" width="60" height="72" rx="11" fill="#c1271d"/>
+    <path d="M120 108 Q94 92 98 60 Q128 62 136 88 Q132 106 120 108 Z" fill="url(#folha)"/>
+    <path d="M104 104 Q118 84 132 68" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <path d="M120 128 l11 13 -11 13 -11 -13 Z" fill="#c1271d"/>
+    <circle cx="120" cy="141" r="3.4" fill="#ffffff"/>
+  </g>
+  <path d="M168 26 l4.5 11 11 4.5 -11 4.5 -4.5 11 -4.5 -11 -11 -4.5 11 -4.5 Z" fill="#ffffff"/>
+  <path d="M34 158 q-16 4 -20 20 q16 -2 24 -14 Z" fill="#e3352c"/>
+</svg>

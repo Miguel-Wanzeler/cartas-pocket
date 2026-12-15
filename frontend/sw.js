@@ -3,7 +3,7 @@
    Cache só do shell do app (páginas, CSS, JS, ícones). API e coleção
    NUNCA entram no cache: dado de conta precisa de rede, e offline a
    gente mostra aviso honesto em vez de dado velho inventado. */
-const CACHE = "cartas-pocket-shell-v10";
+const CACHE = "cartas-pocket-shell-v12";
 const SHELL = [
   "/", "/index.html", "/expansao.html", "/colecao.html", "/entrar.html", "/planos.html",
   "/privacidade.html", "/termos.html", "/offline.html", "/perfil.html", "/adicionar.html",
@@ -12,7 +12,8 @@ const SHELL = [
   "/js/tema.js", "/js/comum.js", "/js/home.js", "/js/expansao.js", "/js/colecao.js",
   "/js/entrar.js", "/js/planos.js", "/js/pagina.js", "/js/perfil.js", "/js/adicionar.js",
   "/js/fisicas.js", "/js/fisica-expansao.js", "/js/trocas.js",
-  "/manifest.webmanifest", "/img/logo.svg",
+  "/manifest.webmanifest", "/img/logo.svg", "/img/logo-pokebola.svg",
+  "/img/logo-energia.svg", "/img/logo-floresta.svg", "/img/logo-clareira.svg",
   "/icons/icon-192.png", "/icons/icon-512.png",
   "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png",
 ];
