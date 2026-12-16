@@ -55,25 +55,74 @@ _POCKET_RE = re.compile(r"^([A-Z]\d[a-z]?|P-A)$")
 # TCGdex publicar, tirar daqui.
 _EXPANSOES_VAZIAS_FONTE = {"wp", "jumbo", "sp", "rc"}
 _EXPANSOES_SEM_ARTE_FONTE = {
-    "swsh4.5sv", "mep", "sm7.5", "swsh12.5gg", "mfb",
-    "swsh9tg", "swsh10tg", "swsh11tg", "swsh12tg", "30th-c",
+    # Cobertas pelo fallback pokemontcg.io (abaixo) saíram daqui em
+    # 2026-12-15: galerias TG/GG, Shiny Vault, Dragon Majesty, EX
+    # trainer kits, McDonald's 2011/12/16/19/21/22 e energias SV.
+    "mep", "mfb", "30th-c",
     # Trainer kits: conferidos um a um em 2026-12-15 (pt+en
     # mesclados) — os 20 retornam cartas e nenhuma imagem, ex.
     # tk-xy-su 30/30 sem arte. Sem fallback de idioma que resolva:
     # a arte simplesmente não foi publicada na TCGdex.
-    "tk-ex-latio", "tk-ex-latia", "tk-ex-p", "tk-ex-m",
     "tk-dp-m", "tk-dp-l", "tk-hs-r", "tk-hs-g",
     "tk-bw-e", "tk-bw-z", "tk-xy-sy", "tk-xy-n",
     "tk-xy-w", "tk-xy-b", "tk-xy-latia", "tk-xy-latio",
     "tk-xy-p", "tk-xy-su", "tk-sm-l", "tk-sm-r",
     # Auditoria completa 2026-12-15 (todas as 206 físicas): estas
     # também retornam 100% das cartas sem imagem na fonte.
-    "cel25cc", "sve", "mee", "miscp", "bog", "ex5.5", "exu",
-    "2011bw", "2012bw", "xya", "2014xy", "2015xy", "2016xy",
-    "2017sm", "2018sm", "2019sm", "2021swsh", "2022swsh",
+    "cel25cc", "mee", "miscp", "bog", "ex5.5", "exu",
+    "xya", "2014xy", "2015xy",
+    "2017sm", "2018sm",
     "2023sv", "2024sv",
 }
 
+
+# Fallback de imagem (2026-12-15): onde a TCGdex não publicou a
+# arte, a CDN pública do Pokémon TCG API (images.pokemontcg.io, a
+# mesma que a API entrega no campo images) tem a carta em inglês.
+# Mapa TCGdex -> pokemontcg.io conferido carta a carta (HEAD/GET
+# parcial em todas as lacunas): ~699 cartas recuperadas, ex.
+# Aquapolis 32/40, Skyridge 32/32, galerias 190/190, promos SM
+# 67/67. Só entra onde a TCGdex não tem imagem; URL que falhar cai
+# no placeholder honesto da tela. Sem chamada à API em runtime (a
+# API foi descontinuada, sem cadastros novos e com desligamento
+# anunciado para 2027-03-01; a CDN de imagens é hotlink direto).
+# Arte continua © Nintendo/Creatures/GAME FREAK/TPC, igual à da
+# TCGdex — fan app sem afiliação, crédito na Privacidade/Termos.
+_MAPA_IMAGEM_FALLBACK = {
+    "ecard2": "ecard2", "ecard3": "ecard3",
+    "tk-ex-latia": "tk1a", "tk-ex-latio": "tk1b",
+    "tk-ex-p": "tk2a", "tk-ex-m": "tk2b",
+    "swsh9tg": "swsh9tg", "swsh10tg": "swsh10tg",
+    "swsh11tg": "swsh11tg", "swsh12tg": "swsh12tg",
+    "swsh12.5gg": "swsh12pt5gg", "swsh4.5sv": "swsh45sv",
+    "sm7.5": "sm75", "sve": "sve",
+    "2011bw": "mcd11", "2012bw": "mcd12", "2016xy": "mcd16",
+    "2019sm": "mcd19", "2021swsh": "mcd21", "2022swsh": "mcd22",
+    "smp": "smp", "svp": "svp", "swshp": "swshp",
+    "xyp": "xyp", "bwp": "bwp",
+}
+# Prefixos cuja numeração mantém zeros à esquerda na CDN (TG01,
+# GG01, SV001); nos demais, H01 -> H1 e 085 -> 85.
+_NUMERO_COM_PADDING = re.compile(r"^(TG|GG|SV)\d+$")
+_NUMERO_CARTA = re.compile(r"^([A-Za-z]*)0*(\d+)$")
+
+
+def imagem_fallback(set_id: str, local_id) -> tuple[str | None, str | None]:
+    """(grande, pequena) na CDN pokemontcg.io ou (None, None).
+
+    Só para expansões do mapa validado; variante com letra no fim
+    (ex.: Aquapolis 50a/50b) não existe lá e fica sem fallback."""
+    destino = _MAPA_IMAGEM_FALLBACK.get(set_id or "")
+    numero = str(local_id or "").strip()
+    if not destino or not numero:
+        return None, None
+    if not _NUMERO_COM_PADDING.match(numero):
+        m = _NUMERO_CARTA.match(numero)
+        if not m:
+            return None, None
+        numero = f"{m.group(1)}{int(m.group(2))}"
+    base = f"https://images.pokemontcg.io/{destino}/{numero}"
+    return f"{base}_hires.png", f"{base}.png"
 
 
 class FisicaNaoEncontrada(Exception):
@@ -241,13 +290,15 @@ class ClienteFisicas(ClienteTCGdex):
                         key=lambda c: (str(c.get("localId") or ""),
                                        str(c.get("id")))):
             imagem = c.get("image")
+            grande, pequena = (f"{imagem}/high.webp", f"{imagem}/low.webp") \
+                if imagem else imagem_fallback(set_id, c.get("localId"))
             cartas.append({
                 "id": c.get("id"),
                 "numero": c.get("localId"),
                 "nome": c.get("name"),
                 "raridade": raridades.get(c.get("id")),
-                "imagem": f"{imagem}/high.webp" if imagem else None,
-                "imagem_pequena": f"{imagem}/low.webp" if imagem else None,
+                "imagem": grande,
+                "imagem_pequena": pequena,
             })
         contagem_pt, contagem_en = pt.get("cardCount") or {}, en.get("cardCount") or {}
         resultado = {
@@ -264,7 +315,7 @@ class ClienteFisicas(ClienteTCGdex):
             "cartas": cartas,
             "sem_imagem": sum(1 for c in cartas if not c["imagem"]),
             "aviso_dados": (
-                "A fonte de dados (TCGdex) ainda não publicou a imagem de "
+                "Ainda não há imagem publicada de "
                 f"{sum(1 for c in cartas if not c['imagem'])} carta(s) "
                 "desta expansão; elas aparecem assim que forem publicadas."
                 if any(not c["imagem"] for c in cartas) else None),
@@ -356,13 +407,15 @@ class ClienteFisicas(ClienteTCGdex):
             if self._eh_pocket(set_id, ids_pocket):
                 continue
             imagem = c.get("image")
+            grande, pequena = (f"{imagem}/high.webp", f"{imagem}/low.webp") \
+                if imagem else imagem_fallback(set_id, c.get("localId"))
             resultados.append({
                 "id": carta_id,
                 "numero": c.get("localId"),
                 "nome": c.get("name"),
                 "raridade": c.get("rarity"),
-                "imagem": f"{imagem}/high.webp" if imagem else None,
-                "imagem_pequena": f"{imagem}/low.webp" if imagem else None,
+                "imagem": grande,
+                "imagem_pequena": pequena,
                 "expansao_id": set_id or None,
                 "expansao": nome_expansao.get(set_id) or set_id or None,
             })
@@ -460,6 +513,8 @@ class ClienteFisicas(ClienteTCGdex):
         base = {**en, **{k: v for k, v in pt.items() if v and k != "pricing"}}
         pricing = en.get("pricing") or pt.get("pricing") or {}
         imagem = base.get("image")
+        grande, pequena = (f"{imagem}/high.webp", f"{imagem}/low.webp") \
+            if imagem else imagem_fallback(set_id, base.get("localId"))
         expansao = base.get("set") or {}
         resultado = {
             "id": base.get("id", carta_id),
@@ -471,8 +526,8 @@ class ClienteFisicas(ClienteTCGdex):
             "hp": base.get("hp"),
             "tipos": base.get("types") or [],
             "ilustrador": base.get("illustrator"),
-            "imagem": f"{imagem}/high.webp" if imagem else None,
-            "imagem_pequena": f"{imagem}/low.webp" if imagem else None,
+            "imagem": grande,
+            "imagem_pequena": pequena,
             "expansao_id": expansao.get("id") or set_id,
             "expansao": expansao.get("name") or set_id,
             "preco": self._preco(pricing),
