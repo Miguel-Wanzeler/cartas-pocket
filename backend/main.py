@@ -221,7 +221,7 @@ async def seguranca(request: Request, call_next):
         else:
             resposta = await call_next(request)
     resposta.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' https://assets.tcgdex.net data:; "
+        "default-src 'self'; img-src 'self' https://assets.tcgdex.net https://images.pokemontcg.io data:; "
         "style-src 'self'; "
         "script-src 'self' https://static.cloudflareinsights.com/beacon.min.js; "
         "connect-src 'self' https://cloudflareinsights.com; "

@@ -97,10 +97,36 @@ def test_simbolo_e_logo_ganham_png_e_sem_arte_completo():
     assert arte_expansao("https://assets.tcgdex.net/en/base/base1/logo.png") \
         == "https://assets.tcgdex.net/en/base/base1/logo.png"
     assert arte_expansao(None) is None
-    # Auditoria completa 2026-12-15: 50 físicas 100% sem arte, 4 vazias.
-    assert len(fisicas._EXPANSOES_SEM_ARTE_FONTE) == 50
+    # Auditoria 2026-12-15: 50 físicas 100% sem arte na TCGdex;
+    # 18 saíram com o fallback pokemontcg.io validado, restam 32.
+    assert len(fisicas._EXPANSOES_SEM_ARTE_FONTE) == 32
     assert len(fisicas._EXPANSOES_VAZIAS_FONTE) == 4
     assert {"tk-xy-su", "cel25cc", "2024sv", "bog"} \
         <= fisicas._EXPANSOES_SEM_ARTE_FONTE
     # Lista física: símbolo que falha cai pro logo.
     assert "data-fallback" in _js("fisicas.js")
+
+
+def test_fallback_pokemontcg_so_onde_tcgdex_falta():
+    f = fisicas.imagem_fallback
+    # Mapeadas e conferidas na CDN (2026-12-15).
+    assert f("ecard3", "H01") == (
+        "https://images.pokemontcg.io/ecard3/H1_hires.png",
+        "https://images.pokemontcg.io/ecard3/H1.png")
+    assert f("tk-ex-latia", "1")[0].endswith("/tk1a/1_hires.png")
+    assert f("swsh9tg", "TG01")[0].endswith("/swsh9tg/TG01_hires.png")
+    assert f("swsh12.5gg", "GG01")[0].endswith("/swsh12pt5gg/GG01_hires.png")
+    assert f("swsh4.5sv", "SV001")[0].endswith("/swsh45sv/SV001_hires.png")
+    assert f("svp", "085")[0].endswith("/svp/85_hires.png")
+    assert f("smp", "SM125")[0].endswith("/smp/SM125_hires.png")
+    # Fora do mapa ou variante inexistente lá: sem URL inventada.
+    assert f("tk-xy-su", "1") == (None, None)
+    assert f("ecard2", "50a") == (None, None)
+    assert f("mep", "001") == (None, None)
+    assert f("ecard3", "") == (None, None)
+    # Cobertas pelo fallback voltam pra lista principal.
+    for set_id in ("swsh9tg", "swsh12.5gg", "tk-ex-latia", "2011bw"):
+        assert set_id not in fisicas._EXPANSOES_SEM_ARTE_FONTE
+    # CSP libera só a CDN do fallback além da TCGdex.
+    main_py = (RAIZ / "backend" / "main.py").read_text(encoding="utf-8")
+    assert "https://images.pokemontcg.io" in main_py
