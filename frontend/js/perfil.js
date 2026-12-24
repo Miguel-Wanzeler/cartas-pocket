@@ -289,6 +289,17 @@ async function carregarSeguranca(eu) {
     <div class="acoes-conta">
       <button type="button" class="botao-secundario" id="btn-revogar-outras">Revogar os outros aparelhos</button>
     </div>`;
+  // Volta da reautenticação Google: avisa e deixa a ação a um clique
+  // (excluir ainda pede o e-mail digitado; 2FA, o botão de novo).
+  const params = new URLSearchParams(location.search);
+  if (params.get("reautenticado")) {
+    setTimeout(() => aviso(
+      "Identidade confirmada com o Google ✅ Agora repete a ação " +
+      "que tu queria fazer (vale por 10 minutos)."), 0);
+  } else if (params.get("erro") === "reautenticacao") {
+    setTimeout(() => erro(
+      "Não deu para confirmar com o Google. Tenta de novo."), 0);
+  }
   const erro = (msg) => {
     const el = document.getElementById("seg-erro");
     el.textContent = msg || ""; el.hidden = !msg;
