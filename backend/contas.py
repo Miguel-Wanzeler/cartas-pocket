@@ -8,6 +8,7 @@ em produção, apontar para um volume persistente, ex.: Railway).
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import secrets
@@ -120,7 +121,10 @@ def _preparar(conn: sqlite3.Connection) -> None:
             processado_em INTEGER NOT NULL,
             dias INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'creditado',
-            revogado_em INTEGER
+            revogado_em INTEGER,
+            dias_creditados INTEGER NOT NULL DEFAULT 0,
+            dias_revogados INTEGER NOT NULL DEFAULT 0,
+            valor_revogado_centavos INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS pedidos_premium (
             -- Pedido congelado no checkout: o webhook confere o valor
@@ -178,10 +182,25 @@ def _preparar(conn: sqlite3.Connection) -> None:
         "PRAGMA table_info(pagamentos_processados)").fetchall()}
     for coluna, tipo in (("dias", "INTEGER NOT NULL DEFAULT 0"),
                          ("status", "TEXT NOT NULL DEFAULT 'creditado'"),
-                         ("revogado_em", "INTEGER")):
+                         ("revogado_em", "INTEGER"),
+                         ("dias_creditados",
+                          "INTEGER NOT NULL DEFAULT 0"),
+                         ("dias_revogados",
+                          "INTEGER NOT NULL DEFAULT 0"),
+                         ("valor_revogado_centavos",
+                          "INTEGER NOT NULL DEFAULT 0")):
         if coluna not in colunas_p:
             conn.execute(
                 f"ALTER TABLE pagamentos_processados ADD COLUMN {coluna} {tipo}")
+    # Backfill de linhas anteriores às colunas proporcionais: crédito
+    # antigo creditou `dias`; revogação antiga foi total.
+    conn.execute(
+        "UPDATE pagamentos_processados SET dias_creditados = dias "
+        "WHERE status = 'creditado' AND dias_creditados = 0")
+    conn.execute(
+        "UPDATE pagamentos_processados SET dias_revogados = dias, "
+        "valor_revogado_centavos = valor_centavos "
+        "WHERE status = 'revogado' AND valor_revogado_centavos = 0")
     conn.commit()
 
 
@@ -447,96 +466,168 @@ def processar_pagamento(pagamento_id: str, usuario_id: int, plano: str,
                         dias: int, valor_centavos: int) -> dict:
     """Credita Premium uma única vez por payment_id, na mesma transação
     do registro — retentativa/replay do webhook não credita de novo.
-    Se o pagamento tinha sido revogado (chargeback revertido pelo MP,
-    status volta a approved), credita de novo uma vez.
-    Retorna {premium_ate, ja_processado, usuario_existe}."""
+
+    Estorno/chargeback registrado ANTES do approved não é desfeito por
+    um approved tardio do mesmo payment_id: total não credita nada;
+    parcial credita só os dias líquidos (dias - dias_revogados).
+    Retorna {premium_ate, ja_processado, usuario_existe, revogado}.
+    """
     conn = conectar()
     try:
         conn.execute("BEGIN IMMEDIATE")
         existente = conn.execute(
-            "SELECT status FROM pagamentos_processados "
+            "SELECT * FROM pagamentos_processados "
             "WHERE pagamento_id = ?", (str(pagamento_id),)).fetchone()
-        if existente and existente["status"] == "creditado":
-            row = conn.execute(
-                "SELECT premium_ate FROM usuarios WHERE id = ?",
-                (usuario_id,)).fetchone()
+        usuario = conn.execute(
+            "SELECT premium_ate FROM usuarios WHERE id = ?",
+            (usuario_id,)).fetchone()
+        if existente:
+            if existente["usuario_id"] != usuario_id:
+                # payment_id já amarrado a outra conta: nunca credita
+                # esta (referência adulterada/replay cruzado).
+                conn.commit()
+                return {"premium_ate": usuario["premium_ate"]
+                        if usuario else None,
+                        "ja_processado": True,
+                        "usuario_existe": bool(usuario),
+                        "revogado": existente["status"] == "revogado"}
+            if existente["dias_creditados"] > 0:
+                conn.commit()
+                return {"premium_ate": usuario["premium_ate"]
+                        if usuario else None,
+                        "ja_processado": True,
+                        "usuario_existe": bool(usuario),
+                        "revogado": existente["status"] == "revogado"}
+            # Registro prévio sem crédito = estorno chegou antes.
+            dias_liquidos = max(
+                0, (existente["dias"] or dias)
+                - (existente["dias_revogados"] or 0))
+            if (existente["valor_revogado_centavos"] or 0) >= \
+                    (existente["valor_centavos"] or valor_centavos) \
+                    or dias_liquidos == 0:
+                conn.commit()
+                return {"premium_ate": usuario["premium_ate"]
+                        if usuario else None,
+                        "ja_processado": True,
+                        "usuario_existe": bool(usuario),
+                        "revogado": True}
+            conn.execute(
+                "UPDATE pagamentos_processados SET dias_creditados = dias "
+                "WHERE pagamento_id = ?", (str(pagamento_id),))
+            ate = _ativar_premium_conn(conn, usuario_id, dias_liquidos)
             conn.commit()
-            return {"premium_ate": row["premium_ate"] if row else None,
-                    "ja_processado": True, "usuario_existe": bool(row)}
-        if existente:  # revogado -> approved de novo: recredita uma vez
-            conn.execute(
-                "UPDATE pagamentos_processados SET status = 'creditado', "
-                "revogado_em = NULL, dias = ?, valor_centavos = ? "
-                "WHERE pagamento_id = ?",
-                (dias, valor_centavos, str(pagamento_id)))
-        else:
-            conn.execute(
-                "INSERT INTO pagamentos_processados "
-                "(pagamento_id, usuario_id, plano, valor_centavos, "
-                "processado_em, dias, status) VALUES (?, ?, ?, ?, ?, ?, "
-                "'creditado')",
-                (str(pagamento_id), usuario_id, plano, valor_centavos,
-                 int(time.time()), dias))
+            return {"premium_ate": ate, "ja_processado": False,
+                    "usuario_existe": ate is not None, "revogado": False}
+        conn.execute(
+            "INSERT INTO pagamentos_processados "
+            "(pagamento_id, usuario_id, plano, valor_centavos, "
+            "processado_em, dias, status, dias_creditados) VALUES "
+            "(?, ?, ?, ?, ?, ?, 'creditado', ?)",
+            (str(pagamento_id), usuario_id, plano, valor_centavos,
+             int(time.time()), dias, dias))
         ate = _ativar_premium_conn(conn, usuario_id, dias)
         conn.commit()
         return {"premium_ate": ate, "ja_processado": False,
-                "usuario_existe": ate is not None}
+                "usuario_existe": ate is not None, "revogado": False}
     finally:
         conn.close()
 
 
 def revogar_pagamento(pagamento_id: str, usuario_id: int, plano: str,
-                      dias: int, valor_centavos: int) -> dict:
-    """Estorno/chargeback: retira os dias que ESTE pagamento creditou,
-    uma vez só (webhook repetido não debita em dobro). Se o estorno
-    chegar antes do approved, grava a revogação e o approved tardio
-    recredita só se o MP voltar a aprovar. Conta apagada: nada fica."""
+                      dias: int, valor_centavos: int,
+                      valor_revogado_centavos: int | None = None) -> dict:
+    """Estorno/chargeback revoga o Premium DESTE pagamento, de forma
+    idempotente e proporcional.
+
+    valor_revogado_centavos é o ACUMULADO estornado no MP (None =
+    total). Dias a revogar no acumulado:
+    ceil(dias * valor_revogado_acumulado / valor_total); só o delta
+    contra o já revogado é subtraído de premium_ate (piso: agora —
+    premium já vencido continua vencido, e não se subtrai além dos
+    dias creditados por este pagamento). Webhook repetido não
+    subtrai 2x. Estorno antes do approved grava a revogação sem
+    creditar/subtrair, e o approved tardio não credita (total) ou
+    credita só o líquido (parcial). Conta inexistente: registra e
+    devolve usuario_existe=False (webhook responde 200 ignorado).
+    """
     conn = conectar()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        existente = conn.execute(
+            "SELECT * FROM pagamentos_processados "
+            "WHERE pagamento_id = ?", (str(pagamento_id),)).fetchone()
         usuario = conn.execute(
             "SELECT premium_ate FROM usuarios WHERE id = ?",
             (usuario_id,)).fetchone()
-        if not usuario:
-            conn.rollback()
-            return {"premium_ate": None, "ja_revogado": True,
-                    "usuario_existe": False}
-        existente = conn.execute(
-            "SELECT status, dias FROM pagamentos_processados "
-            "WHERE pagamento_id = ?", (str(pagamento_id),)).fetchone()
-        if existente and existente["status"] == "revogado":
+        if existente and existente["usuario_id"] != usuario_id:
             conn.commit()
-            return {"premium_ate": usuario["premium_ate"],
-                    "ja_revogado": True, "usuario_existe": True}
+            return {"premium_ate": usuario["premium_ate"]
+                    if usuario else None,
+                    "ja_revogado": True,
+                    "usuario_existe": bool(usuario),
+                    "dias_revogados": existente["dias_revogados"] or 0,
+                    "valor_revogado_centavos":
+                        existente["valor_revogado_centavos"] or 0}
+        valor_total = (existente["valor_centavos"] if existente
+                       else valor_centavos) or valor_centavos
+        dias_total = (existente["dias"] if existente else dias) or dias
+        if valor_revogado_centavos is None:
+            acumulado = valor_total
+        else:
+            # Acumulado nunca regride nem passa do valor do pagamento.
+            acumulado = max(
+                existente["valor_revogado_centavos"] or 0
+                if existente else 0,
+                min(int(valor_revogado_centavos), valor_total))
+        alvo_dias = (dias_total if acumulado >= valor_total else
+                     math.ceil(dias_total * acumulado / valor_total))
+        ja_dias = existente["dias_revogados"] or 0 if existente else 0
+        delta = max(0, alvo_dias - ja_dias)
+        status = ("revogado" if acumulado >= valor_total
+                  else "parcialmente_revogado")
+        agora = int(time.time())
+        novo_ate = usuario["premium_ate"] if usuario else None
         if existente:
-            dias_creditados = existente["dias"] or dias
+            if delta == 0 and (existente["valor_revogado_centavos"]
+                               or 0) >= acumulado:
+                conn.commit()
+                return {"premium_ate": novo_ate, "ja_revogado": True,
+                        "usuario_existe": bool(usuario),
+                        "dias_revogados": ja_dias,
+                        "valor_revogado_centavos": acumulado}
             conn.execute(
-                "UPDATE pagamentos_processados SET status = 'revogado', "
-                "revogado_em = ? WHERE pagamento_id = ?",
-                (int(time.time()), str(pagamento_id)))
-            atual = usuario["premium_ate"] or 0
-            novo_ate = atual - dias_creditados * 86400
-            if novo_ate <= int(time.time()):
-                novo_ate = None  # sem Premium residual do estorno
+                "UPDATE pagamentos_processados SET status = ?, "
+                "revogado_em = ?, dias_revogados = ?, "
+                "valor_revogado_centavos = ? WHERE pagamento_id = ?",
+                (status, agora, alvo_dias, acumulado,
+                 str(pagamento_id)))
+            if delta and usuario and existente["dias_creditados"] > 0:
+                atual = usuario["premium_ate"] or 0
+                if atual > agora:
+                    novo_ate = atual - delta * 86400
+                    if novo_ate <= agora:
+                        novo_ate = None  # piso: agora, sem residual
+                    conn.execute(
+                        "UPDATE usuarios SET premium_ate = ? "
+                        "WHERE id = ?", (novo_ate, usuario_id))
+                # premium_ate já vencido: fica vencido como está.
+        else:
             conn.execute(
-                "UPDATE usuarios SET premium_ate = ? WHERE id = ?",
-                (novo_ate, usuario_id))
-            conn.commit()
-            return {"premium_ate": novo_ate, "ja_revogado": False,
-                    "usuario_existe": True}
-        conn.execute(
-            "INSERT INTO pagamentos_processados "
-            "(pagamento_id, usuario_id, plano, valor_centavos, "
-            "processado_em, dias, status, revogado_em) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'revogado', ?)",
-            (str(pagamento_id), usuario_id, plano, valor_centavos,
-             int(time.time()), dias, int(time.time())))
+                "INSERT INTO pagamentos_processados "
+                "(pagamento_id, usuario_id, plano, valor_centavos, "
+                "processado_em, dias, status, revogado_em, "
+                "dias_creditados, dias_revogados, "
+                "valor_revogado_centavos) VALUES "
+                "(?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+                (str(pagamento_id), usuario_id, plano, valor_centavos,
+                 agora, dias, status, agora, alvo_dias, acumulado))
         conn.commit()
-        return {"premium_ate": usuario["premium_ate"],
-                "ja_revogado": False, "usuario_existe": True}
+        return {"premium_ate": novo_ate, "ja_revogado": delta == 0,
+                "usuario_existe": bool(usuario),
+                "dias_revogados": alvo_dias,
+                "valor_revogado_centavos": acumulado}
     finally:
         conn.close()
-
 
 def trocar_senha(usuario_id: int, nova_senha: str) -> None:
     """Troca a senha e revoga TODAS as sessões (quem chamou emite uma
@@ -660,6 +751,13 @@ def vincular_ou_criar_social(provedor: str, sub: str, email: str) -> int:
             "SELECT usuario_id FROM identidades WHERE provedor = ? AND sub = ?",
             (provedor, sub)).fetchone()
         if row:
+            # Identidade conhecida: o provedor verificou o e-mail —
+            # conta antiga (anterior à coluna) também nasce confirmada.
+            conn.execute(
+                "UPDATE usuarios SET email_verificado_em = "
+                "COALESCE(email_verificado_em, ?) WHERE id = ?",
+                (int(time.time()), row["usuario_id"]))
+            conn.commit()
             return row["usuario_id"]
         row = conn.execute(
             "SELECT id, senha_hash FROM usuarios WHERE email = ?",

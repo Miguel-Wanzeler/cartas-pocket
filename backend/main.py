@@ -267,12 +267,14 @@ def _exigir_email_verificado(usuario: dict) -> None:
     if not usuario.get("email_verificado"):
         detalhe = (
             "Confirma teu e-mail antes disso: te enviamos um link de "
-            "confirmação (confere a caixa de entrada e o spam). Sem "
-            "confirmar, ofertas, propostas e assinatura ficam pausadas."
+            "confirmação (confere a caixa de entrada e o spam) — ou "
+            "reenvia a confirmação na tela de perfil. Sem confirmar, "
+            "ofertas, propostas e assinatura ficam pausadas."
             if correio.configurado() else
             "Isso exige e-mail confirmado, e o envio de confirmação "
             "ainda não está configurado por aqui. Entra com Google "
-            "(e-mail já verificado) ou espera a ativação do e-mail — "
+            "(e-mail já verificado) ou espera a ativação do e-mail "
+            "para confirmar pelo link/reenviar na tela de perfil — "
             "ofertas, propostas e assinatura ficam pausadas até lá.")
         raise HTTPException(status_code=403, detail=detalhe)
 
@@ -285,7 +287,8 @@ def _exigir_reautenticacao(usuario: dict, acao: str,
     if usuario["tem_senha"]:
         return
     if protecao.reautenticacao_valida(
-            request.cookies.get(COOKIE_REAUTH), usuario["id"], acao):
+            request.cookies.get(COOKIE_REAUTH), usuario["id"], acao,
+            request.cookies.get(COOKIE_SESSAO)):
         return
     raise HTTPException(
         status_code=401,
@@ -314,6 +317,15 @@ def _resposta_login(usuario_id: int, email: str,
     """Senha/Google certos: com 2FA ativo, ainda NÃO cria sessão —
     emite desafio curto em cookie httpOnly p/ o código."""
     if protecao.tem_2fa(usuario_id):
+        restante = protecao.bloqueio_2fa_restante(usuario_id)
+        if restante > 0:
+            # Senha certa não emite desafio novo nem zera a trava.
+            raise HTTPException(
+                status_code=429,
+                detail="Muitas tentativas de código 2FA nesta conta. "
+                       f"Espera {max(1, restante // 60)} min e tenta "
+                       "de novo.",
+                headers={"Retry-After": str(restante)})
         resposta = JSONResponse(
             {"ok": True, "email": email, "precisa_2fa": True})
         resposta.set_cookie(
@@ -664,6 +676,17 @@ def reenviar_confirmacao(request: Request):
 
 @app.post("/api/entrar/2fa")
 def entrar_2fa(dados: CodigoPedido, request: Request):
+    dono = protecao.usuario_do_desafio(
+        request.cookies.get(COOKIE_DESAFIO) or "")
+    if dono is not None:
+        restante = protecao.bloqueio_2fa_restante(dono)
+        if restante > 0:
+            raise HTTPException(
+                status_code=429,
+                detail="Muitas tentativas de código 2FA nesta conta. "
+                       f"Espera {max(1, restante // 60)} min e tenta "
+                       "de novo.",
+                headers={"Retry-After": str(restante)})
     usuario_id = protecao.responder_desafio(
         request.cookies.get(COOKIE_DESAFIO) or "", dados.codigo)
     if usuario_id is None:
@@ -691,6 +714,17 @@ def conta_seguranca(request: Request):
     }
 
 
+def _exigir_2fa_livre(usuario_id: int) -> None:
+    restante = protecao.bloqueio_2fa_restante(usuario_id)
+    if restante > 0:
+        raise HTTPException(
+            status_code=429,
+            detail="Muitas tentativas de código 2FA nesta conta. "
+                   f"Espera {max(1, restante // 60)} min e tenta "
+                   "de novo.",
+            headers={"Retry-After": str(restante)})
+
+
 @app.post("/api/2fa/iniciar")
 def dois_fa_iniciar(dados: CodigoPedido, request: Request):
     usuario = _usuario(request)
@@ -709,6 +743,7 @@ def dois_fa_iniciar(dados: CodigoPedido, request: Request):
 @app.post("/api/2fa/confirmar")
 def dois_fa_confirmar(dados: CodigoPedido, request: Request):
     usuario = _usuario(request)
+    _exigir_2fa_livre(usuario["id"])
     if not usuario["tem_senha"]:
         _exigir_reautenticacao(usuario, "2fa", request)
     try:
@@ -726,6 +761,7 @@ def dois_fa_confirmar(dados: CodigoPedido, request: Request):
 @app.post("/api/2fa/desativar")
 def dois_fa_desativar(dados: CodigoPedido, request: Request):
     usuario = _usuario(request)
+    _exigir_2fa_livre(usuario["id"])
     if usuario["tem_senha"]:
         _confirmar_senha(usuario, dados.senha, request)
     else:
@@ -843,6 +879,11 @@ def google_iniciar(request: Request, reauth: str = ""):
         dados["reautenticar"] = True
         dados["reauth_acao"] = reauth
         dados["reauth_usuario_id"] = usuario["id"]
+        # State amarrado à sessão atual: callback em outra sessão
+        # (cookie roubado/trocado) não emite a prova.
+        dados["reauth_sessao_hash"] = hashlib.sha256(
+            (request.cookies.get(COOKIE_SESSAO) or "").encode()
+        ).hexdigest()
     resposta = RedirectResponse(url, status_code=302)
     resposta.set_cookie(
         COOKIE_OAUTH, _assinar_oauth(dados), max_age=600, httponly=True,
@@ -867,8 +908,14 @@ def google_callback(request: Request, code: str = "", state: str = ""):
         usuario = contas.usuario_da_sessao(
             request.cookies.get(COOKIE_SESSAO))
         acao = str(guardado.get("reauth_acao") or "")
+        sessao_hash = hashlib.sha256(
+            (request.cookies.get(COOKIE_SESSAO) or "").encode()
+        ).hexdigest()
         if (not usuario
                 or usuario["id"] != guardado.get("reauth_usuario_id")
+                or not hmac.compare_digest(
+                    sessao_hash,
+                    str(guardado.get("reauth_sessao_hash") or ""))
                 or acao not in protecao.ACOES_REAUTENTICACAO
                 or not contas.identidade_confere(
                     usuario["id"], "google", identidade["sub"])):
@@ -880,7 +927,9 @@ def google_callback(request: Request, code: str = "", state: str = ""):
             f"/perfil.html?reautenticado={acao}", status_code=302)
         resposta.set_cookie(
             COOKIE_REAUTH,
-            protecao.criar_reautenticacao(usuario["id"], acao),
+            protecao.criar_reautenticacao(
+                usuario["id"], acao,
+                request.cookies.get(COOKIE_SESSAO)),
             max_age=protecao.TTL_REAUTENTICACAO, httponly=True,
             samesite="lax", secure=HTTPS, path="/api")
         resposta.delete_cookie(COOKIE_OAUTH, path="/api/auth/google")
@@ -888,6 +937,11 @@ def google_callback(request: Request, code: str = "", state: str = ""):
     usuario_id = contas.vincular_ou_criar_social(
         "google", identidade["sub"], identidade["email"])
     if protecao.tem_2fa(usuario_id):
+        if protecao.bloqueio_2fa_restante(usuario_id) > 0:
+            resposta = RedirectResponse(
+                "/entrar.html?erro=2fa-bloqueado", status_code=302)
+            resposta.delete_cookie(COOKIE_OAUTH, path="/api/auth/google")
+            return resposta
         # Google certo não pula o 2FA que o usuário ligou.
         resposta = RedirectResponse("/entrar.html?2fa=1", status_code=302)
         resposta.set_cookie(
@@ -1025,22 +1079,52 @@ async def premium_webhook(request: Request):
             pagamento, plano, valor_esperado)
     except pagamentos.WebhookInvalido:
         raise HTTPException(status_code=422, detail="Pagamento divergente.")
+    try:
+        estornado = pagamentos.valor_estornado_centavos(
+            pagamento, valor_centavos)
+    except pagamentos.WebhookInvalido:
+        raise HTTPException(status_code=422,
+                            detail="Pagamento divergente.")
     if status in ("refunded", "charged_back"):
         # Estorno/chargeback REMOVE o Premium deste pagamento,
-        # idempotente: repetição não debita de novo.
+        # idempotente e proporcional ao acumulado estornado
+        # (sem valor parcial registrado = total).
         resultado = contas.revogar_pagamento(
-            data_id, usuario_id, plano, dias, valor_centavos)
-        return {"ok": True, "status": status,
-                "premium_ate": resultado["premium_ate"],
-                "ja_revogado": resultado["ja_revogado"]}
-    # Idempotente: retentativa/replay do mesmo payment_id não credita 2x.
+            data_id, usuario_id, plano, dias, valor_centavos,
+            estornado or None)
+        resposta = {"ok": True, "status": status,
+                    "premium_ate": resultado["premium_ate"],
+                    "ja_revogado": resultado["ja_revogado"],
+                    "valor_revogado_centavos":
+                        resultado["valor_revogado_centavos"]}
+        if not resultado["usuario_existe"]:
+            resposta["ignorado"] = "usuario_inexistente"
+        return resposta
+    # approved: idempotente — replay do mesmo payment_id não credita
+    # 2x, e approved tardio de pagamento já estornado não credita.
     resultado = contas.processar_pagamento(
         data_id, usuario_id, plano, dias, valor_centavos)
+    if estornado > 0:
+        # Estorno parcial: status continua approved no MP, com
+        # transaction_amount_refunded acumulado. Revoga a fração.
+        revogacao = contas.revogar_pagamento(
+            data_id, usuario_id, plano, dias, valor_centavos, estornado)
+        resposta = {"ok": True, "status": status,
+                    "premium_ate": revogacao["premium_ate"],
+                    "ja_processado": resultado["ja_processado"],
+                    "ja_revogado": revogacao["ja_revogado"],
+                    "valor_revogado_centavos":
+                        revogacao["valor_revogado_centavos"]}
+        if not revogacao["usuario_existe"]:
+            resposta["ignorado"] = "usuario_inexistente"
+        return resposta
     if not resultado["usuario_existe"]:
         # Conta apagada entre checkout e webhook: registra e encerra
         # (200 para o MP parar de retentar; estorno é manual).
-        return {"ok": True, "ignorado": "usuario_inexistente"}
-    return {"ok": True, "premium_ate": resultado["premium_ate"],
+        return {"ok": True, "status": status,
+                "ignorado": "usuario_inexistente"}
+    return {"ok": True, "status": status,
+            "premium_ate": resultado["premium_ate"],
             "ja_processado": resultado["ja_processado"]}
 
 

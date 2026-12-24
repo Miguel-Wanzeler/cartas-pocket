@@ -92,6 +92,8 @@ document.getElementById("btn-excluir").addEventListener("click", async () => {
   const params = new URLSearchParams(location.search);
   if (params.get("erro") === "social") {
     mostrarErro("Não deu para entrar com o Google. Tenta de novo ou usa e-mail e senha.");
+  } else if (params.get("erro") === "2fa-bloqueado") {
+    mostrarErro("Muitas tentativas de código 2FA nesta conta. Espera o bloqueio passar (até 30 min) e tenta de novo.");
   } else if (params.get("social") === "indisponivel") {
     mostrarErro("Login com Google ainda não está configurado por aqui.");
   }

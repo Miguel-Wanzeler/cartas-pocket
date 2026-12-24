@@ -204,7 +204,8 @@ def conferir_pagamento(pagamento: dict, plano: str,
         raise WebhookInvalido
     if valor_centavos + max(0, cupom_centavos) < esperado - 1:
         raise WebhookInvalido
-    if pagamento.get("currency_id") not in (None, "BRL"):
+    if pagamento.get("currency_id") != "BRL":
+        # Moeda ausente não passa: pagamento nosso é BRL do checkout.
         raise WebhookInvalido
     token = os.environ.get("MERCADO_PAGO_ACCESS_TOKEN", "").strip()
     coletor = _coletor(token) if token else ""
@@ -226,3 +227,20 @@ def buscar_pagamento(pagamento_id: str) -> dict:
         return r.json()
     except (httpx.HTTPError, ValueError) as exc:
         raise WebhookInvalido from exc
+
+
+def valor_estornado_centavos(pagamento: dict,
+                             valor_total_centavos: int) -> int:
+    """transaction_amount_refunded acumulado do MP, em centavos.
+    Ausente/zero = nenhum estorno parcial registrado. Estorno maior
+    que o valor do pagamento é divergência (não revoga além)."""
+    bruto = pagamento.get("transaction_amount_refunded")
+    if bruto is None:
+        return 0
+    try:
+        centavos = round(float(bruto) * 100)
+    except (TypeError, ValueError):
+        raise WebhookInvalido
+    if centavos < 0 or centavos > valor_total_centavos + 1:
+        raise WebhookInvalido
+    return min(centavos, valor_total_centavos)
